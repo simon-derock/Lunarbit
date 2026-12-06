@@ -170,6 +170,8 @@ export function GraphSurface({ nodes, edges, palette, viz, selectedId, onSelect,
 
   // Touch screens have no hover: the selection alone lights a node's neighbourhood.
   const canHover = useMediaQuery("(hover: hover)");
+  // Asked for reduced motion, the graph holds still: no flowing particles, no camera glides.
+  const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
   const focus = (canHover ? hovered : null) ?? selectedId;
   const near = useMemo(() => {
     if (!focus) return null;
@@ -214,6 +216,8 @@ export function GraphSurface({ nodes, edges, palette, viz, selectedId, onSelect,
   const clearRef = useRef<Clearance>({ left: clearLeft, right: clearRight, top: clearTop, bottom: clearBottom });
   clearRef.current = { left: clearLeft, right: clearRight, top: clearTop, bottom: clearBottom };
   const glideRef = useRef(0);
+  // Under reduced motion the finished shape stays pinned until the live engine has cooled.
+  const settleRef = useRef<(() => void) | null>(null);
   const frame = useCallback(
     (ms = 0) => {
       const fg = fgRef.current;
@@ -251,7 +255,7 @@ export function GraphSurface({ nodes, edges, palette, viz, selectedId, onSelect,
       panelsSeen.current = true;
       return;
     }
-    if (!userRef.current) frameRef.current(700);
+    if (!userRef.current) frameRef.current(reducedMotion ? 0 : 700);
   }, [clearLeft, clearRight, clearTop, clearBottom]);
 
   /* ---------- intro: the shape blooms out from its centre, once, then rests ---------- */
@@ -285,8 +289,15 @@ export function GraphSurface({ nodes, edges, palette, viz, selectedId, onSelect,
       setAnimating(false);
     };
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      release();
-      return;
+      // The worker settled with its repulsion nearly cooled; the live engine restarts it at full
+      // strength, which would breathe the shape out and back. The intro hides that by holding the
+      // nodes while it plays; without an intro they are held at their places until it has passed.
+      introRef.current = 1;
+      place(1);
+      settleRef.current = release;
+      return () => {
+        if (settleRef.current === release) settleRef.current = null;
+      };
     }
     introRef.current = 0;
     place(0);
@@ -1062,7 +1073,7 @@ export function GraphSurface({ nodes, edges, palette, viz, selectedId, onSelect,
             enablePanInteraction
             linkCanvasObject={drawLink as never}
             linkCanvasObjectMode={(() => "replace") as never}
-            linkDirectionalParticles={size.w >= 600 && viz.particles && data.links.length < 180 ? 2 : 0}
+            linkDirectionalParticles={size.w >= 600 && viz.particles && !reducedMotion && data.links.length < 180 ? 2 : 0}
             linkDirectionalParticleWidth={1.1}
             linkDirectionalParticleColor={(() => palette.edgeHot) as never}
             nodeRelSize={6}
@@ -1106,6 +1117,11 @@ export function GraphSurface({ nodes, edges, palette, viz, selectedId, onSelect,
               n.fy = n.y;
             }) as never}
             onZoom={markUser as never}
+            onEngineStop={() => {
+              const settled = settleRef.current;
+              settleRef.current = null;
+              settled?.();
+            }}
             onRenderFramePre={() => {
               labelGridRef.current.clear();
             }}
