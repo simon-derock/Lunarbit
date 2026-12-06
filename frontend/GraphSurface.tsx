@@ -3,6 +3,7 @@ import ForceGraph2D from "react-force-graph-2d";
 import { bloomOrigin, bloomPoint, easeOutCubic, frameView, INTRO_MS, type Clearance, type View } from "./camera";
 import { forceSettings, formForce, gravityForces, type ForceSettings } from "./forces";
 import type { GraphEdge, GraphNode, Palette, VizProfile } from "./graph";
+import { LABEL_FAMILY, labelNeighbours, labelWidth as measureLabel } from "./labels";
 import { layoutRequest, settle, type LayoutResult } from "./layout";
 
 type Pt = { x: number; y: number };
@@ -90,7 +91,6 @@ export function GraphSurface({ nodes, edges, palette, viz, selectedId, onSelect,
   const introRef = useRef(0); // 0 → 1 reveal envelope
   const labelGridRef = useRef<Set<string>>(new Set());
   const labelNeighborsRef = useRef<Map<string, Pt[]>>(new Map());
-  const nodeLookupRef = useRef<Map<string, GraphNode>>(new Map());
 
   /* ---------- layout: settled in a worker, so the first frame is the finished shape ---------- */
   const settings = useMemo(() => forceSettings(viz), [viz]);
@@ -152,9 +152,10 @@ export function GraphSurface({ nodes, edges, palette, viz, selectedId, onSelect,
     };
   }, [layout]);
 
-  useEffect(() => {
-    nodeLookupRef.current = new Map(data.nodes.map((node) => [node.id, node]));
-  }, [data]);
+  useLayoutEffect(() => {
+    // Who sits next to whom, built once per graph; labels read live positions through it.
+    labelNeighborsRef.current = labelNeighbours(layout?.links ?? [], new Map(data.nodes.map((node) => [node.id, node])));
+  }, [data, layout]);
 
   // A refreshed snapshot with the same topology keeps its settled layout; only node details change.
   useEffect(() => {
@@ -737,10 +738,10 @@ export function GraphSurface({ nodes, edges, palette, viz, selectedId, onSelect,
           ? Math.max(5.2, Math.min(7.4, 6.8 / Math.max(scale, 0.7)))
           : Math.max(6.2, Math.min(9.5, 7.6 / Math.max(scale, 0.7)));
       ctx.globalAlpha = (dim ? 0.12 : active ? 1 : 0.78) * intro;
-      ctx.font = `${active ? 500 : 400} ${labelSize}px "IBM Plex Mono", ui-monospace, monospace`;
+      ctx.font = `${active ? 500 : 400} ${labelSize}px ${LABEL_FAMILY}`;
       ctx.textBaseline = "middle";
       const label = n.label?.trim() || n.type || n.id;
-      const labelWidth = ctx.measureText(label).width;
+      const labelWidth = measureLabel(ctx, label, active ? 500 : 400, labelSize);
       const neighbors = labelNeighborsRef.current.get(n.id) ?? [];
       const preferred = preferredLabelSide(n, neighbors, hash(n.id));
       const gap = Math.max(5 / Math.max(scale, 0.45), r * 0.72);
@@ -1066,15 +1067,6 @@ export function GraphSurface({ nodes, edges, palette, viz, selectedId, onSelect,
             }}
             onRenderFramePre={() => {
               labelGridRef.current.clear();
-              const neighbors = new Map<string, Pt[]>();
-              for (const link of data.links) {
-                const source = (typeof link.source === "object" ? link.source : nodeLookupRef.current.get(String(link.source))) as (GraphNode & Pt) | undefined;
-                const target = (typeof link.target === "object" ? link.target : nodeLookupRef.current.get(String(link.target))) as (GraphNode & Pt) | undefined;
-                if (!source || !target) continue;
-                neighbors.set(source.id, [...(neighbors.get(source.id) ?? []), target]);
-                neighbors.set(target.id, [...(neighbors.get(target.id) ?? []), source]);
-              }
-              labelNeighborsRef.current = neighbors;
             }}
 
           />
