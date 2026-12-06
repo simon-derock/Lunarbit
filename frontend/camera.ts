@@ -28,6 +28,61 @@ const MIN_ZOOM = 0.04;
 
 export const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3);
 
+/** A screen rectangle, as getBoundingClientRect reports it. */
+export interface Box {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+/** Console chrome that sits over the canvas; null or empty boxes are not on screen. */
+export interface Chrome {
+  header?: Box | null;
+  dock?: Box | null;
+  /** panels that drop in under the header, such as the phone selection card */
+  overlays?: (Box | null)[];
+  leftPanels?: (Box | null)[];
+  rightPanels?: (Box | null)[];
+}
+
+const shown = (box: Box | null | undefined): box is Box =>
+  Boolean(box) && box!.right > box!.left && box!.bottom > box!.top;
+
+// Dock items taller than a control row are panels: the open filter list or an answer card.
+const DOCK_ROW = 120;
+const DOCK_GAP = 14;
+
+/**
+ * Sort the dock's items into what lies below the graph and what lies beside it. On a wide screen
+ * a tall dock panel sits in a corner, so it pushes the graph sideways rather than squashing it
+ * into the band above; on a narrow screen the dock spans the width and all of it stays below.
+ */
+export function splitDock(
+  items: (Box | null)[],
+  size: { w: number; h: number },
+  wide: boolean,
+): { dock: Box | null; leftPanels: Box[]; rightPanels: Box[] } {
+  const drawn = items.filter(shown);
+  const panels = wide ? drawn.filter((box) => box.bottom - box.top > DOCK_ROW) : [];
+  const rows = drawn.filter((box) => !panels.includes(box));
+  const top = Math.min(...rows.map((box) => box.top));
+  return {
+    dock: rows.length ? { left: 0, top: top - DOCK_GAP, right: size.w, bottom: size.h } : null,
+    leftPanels: panels.filter((box) => box.left + box.right < size.w),
+    rightPanels: panels.filter((box) => box.left + box.right >= size.w),
+  };
+}
+
+/** The screen pixels each side of the canvas that chrome covers; frameView keeps the graph clear. */
+export function chromeClearance(size: { w: number; h: number }, chrome: Chrome): Clearance {
+  const left = Math.max(0, ...(chrome.leftPanels ?? []).filter(shown).map((box) => box.right));
+  const right = Math.max(0, ...(chrome.rightPanels ?? []).filter(shown).map((box) => size.w - box.left));
+  const top = Math.max(0, ...[chrome.header, ...(chrome.overlays ?? [])].filter(shown).map((box) => box.bottom));
+  const bottom = shown(chrome.dock) ? Math.max(0, size.h - chrome.dock.top) : 0;
+  return { left: Math.round(left), right: Math.round(right), top: Math.round(top), bottom: Math.round(bottom) };
+}
+
 export function frameView(points: Iterable<Pt>, size: { w: number; h: number }, clear?: Clearance): View | null {
   if (!size.w || !size.h) return null;
   let minX = Infinity;

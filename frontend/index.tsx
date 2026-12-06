@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { GraphSurface } from "./GraphSurface";
+import { chromeClearance, splitDock, type Box, type Clearance } from "./camera";
 import { fetchPublicMerchantNeighborhood, fetchPublicSnapshot, fetchSessionHistory, mapPublicSnapshot, resumeReviewedChat, streamPrivateChat, type ChatStreamResult, type SessionHistory } from "./api";
 import {
   GRAPH_PROFILES,
@@ -229,6 +230,15 @@ export function Console() {
   const [graphFocusIds, setGraphFocusIds] = useState<string[]>([]);
   const chatAbort = useRef<AbortController | null>(null);
   const merchantAbort = useRef<AbortController | null>(null);
+  // Chrome over the canvas: the graph frames itself in the stage these leave free.
+  const stageRef = useRef<HTMLElement>(null);
+  const headerRef = useRef<HTMLElement>(null);
+  const dockRef = useRef<HTMLElement>(null);
+  const ledgerRef = useRef<HTMLDivElement>(null);
+  const inspectorRef = useRef<HTMLDivElement>(null);
+  const merchantStatusRef = useRef<HTMLDivElement>(null);
+  const mobileSelectionRef = useRef<HTMLDivElement>(null);
+  const [chrome, setChrome] = useState<Clearance>({ left: 0, right: 0 });
   const [chatSessionId, setChatSessionId] = useState<string | undefined>(() => {
     try { return window.sessionStorage.getItem("lunarbit.session") ?? undefined; } catch { return undefined; }
   });
@@ -306,6 +316,41 @@ export function Console() {
     setSelected(null);
     setSelectedEdge(null);
   };
+
+  useLayoutEffect(() => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    const measure = () => {
+      const frame = stage.getBoundingClientRect();
+      const box = (element: Element | null): Box | null => {
+        if (!element) return null;
+        const rect = element.getBoundingClientRect();
+        return { left: rect.left - frame.left, top: rect.top - frame.top, right: rect.right - frame.left, bottom: rect.bottom - frame.top };
+      };
+      const size = { w: frame.width, h: frame.height };
+      // the side plates appear at Tailwind's lg breakpoint; below it the dock spans the width
+      const dock = splitDock(Array.from(dockRef.current?.children ?? [], box), size, frame.width >= 1024);
+      const next = chromeClearance(size, {
+        header: box(headerRef.current),
+        dock: dock.dock,
+        overlays: [box(merchantStatusRef.current), box(mobileSelectionRef.current)],
+        leftPanels: [box(ledgerRef.current), ...dock.leftPanels],
+        rightPanels: [box(inspectorRef.current), ...dock.rightPanels],
+      });
+      // ignore sub-pixel and font-settling jitter so the camera never twitches
+      setChrome((prev) =>
+        (["left", "right", "top", "bottom"] as const).every((side) => Math.abs((prev[side] ?? 0) - (next[side] ?? 0)) < 4) ? prev : next,
+      );
+    };
+    measure();
+    const watch = new ResizeObserver(measure);
+    const dockItems = Array.from(dockRef.current?.children ?? []);
+    for (const element of [stage, headerRef.current, dockRef.current, ...dockItems, ledgerRef.current, inspectorRef.current, merchantStatusRef.current, mobileSelectionRef.current]) {
+      if (element) watch.observe(element);
+    }
+    return () => watch.disconnect();
+    // conditional overlays mount with these; the observer follows size changes in between
+  }, [selected, selectedEdge, panel, merchantSnapshot, merchantLoading, merchantError, apiState, chatResult]);
 
   const theme = THEMES.find((t) => t.id === themeId)!;
   const profile = GRAPH_PROFILES.find((p) => p.id === profileId)!;
@@ -389,6 +434,7 @@ export function Console() {
 
   return (
     <main
+      ref={stageRef}
       style={theme.vars as CSSProperties}
       data-viewport-profile={viewport.profile}
       data-orientation={viewport.orientation}
@@ -405,6 +451,7 @@ export function Console() {
         selectedId={selected?.id ?? null}
         onSelect={handleNodeSelect}
         onLinkSelect={setSelectedEdge}
+        clear={chrome}
       />
 
       {apiState === "error" && (
@@ -418,7 +465,7 @@ export function Console() {
       )}
 
       {(merchantSnapshot || merchantLoading || merchantError) && (
-        <div className="merchant-neighborhood-status pointer-events-auto absolute left-1/2 top-[5.5rem] z-20 -translate-x-1/2">
+        <div ref={merchantStatusRef} className="merchant-neighborhood-status pointer-events-auto absolute left-1/2 top-[5.5rem] z-20 -translate-x-1/2">
           <div className="plate flex max-w-[min(32rem,calc(100vw-2rem))] items-center gap-3 px-3 py-2">
             <span className="tag">{merchantLoading ? "loading merchant neighborhood" : merchantError ? "neighborhood unavailable" : "merchant neighborhood"}</span>
             {merchantSnapshot && !merchantLoading && <span className="text-[10px] text-muted-foreground">{nodes.length} nodes · {edges.length} relationships</span>}
@@ -435,7 +482,7 @@ export function Console() {
 
 
       {/* top bar */}
-      <header className="pointer-events-none absolute inset-x-0 top-0 flex flex-wrap items-start justify-between gap-2 p-4">
+      <header ref={headerRef} className="pointer-events-none absolute inset-x-0 top-0 flex flex-wrap items-start justify-between gap-2 p-4">
         <div className="pointer-events-auto flex items-baseline gap-2.5 px-1 pt-1">
           <h1 className="text-foreground">
             <a
@@ -506,7 +553,7 @@ export function Console() {
       </header>
 
       {/* left: metrics ledger */}
-      <div className="pointer-events-none absolute left-4 top-1/2 hidden -translate-y-1/2 lg:block">
+      <div ref={ledgerRef} className="pointer-events-none absolute left-4 top-1/2 hidden -translate-y-1/2 lg:block">
         <div className="pointer-events-auto plate w-[12.5rem]">
           {snapshot.metrics.map((m) => (
             <div key={m.label} className="border-b border-border px-3 py-2 last:border-b-0">
@@ -521,7 +568,7 @@ export function Console() {
       </div>
 
       {/* right: inspector / findings */}
-      <div className="pointer-events-none absolute right-4 top-1/2 hidden w-[19rem] -translate-y-1/2 lg:block">
+      <div ref={inspectorRef} className="pointer-events-none absolute right-4 top-1/2 hidden w-[19rem] -translate-y-1/2 lg:block">
         {selected ? (
           <div className="pointer-events-auto plate">
             <div className="flex items-center justify-between border-b border-border px-3 py-2">
@@ -607,7 +654,7 @@ export function Console() {
       </div>
 
       {selected && (
-        <div className="mobile-selection pointer-events-auto absolute inset-x-3 top-[7.2rem] z-20">
+        <div ref={mobileSelectionRef} className="mobile-selection pointer-events-auto absolute inset-x-3 top-[7.2rem] z-20">
           <div className="border border-border bg-background/95 px-3 py-2">
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0">
@@ -624,7 +671,7 @@ export function Console() {
       )}
 
       {/* bottom dock */}
-      <footer className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-2 p-4">
+      <footer ref={dockRef} className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-2 p-4">
         <div className="pointer-events-auto flex items-end gap-2">
           <div className="plate w-[19rem]">
             <button
