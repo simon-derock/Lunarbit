@@ -3,11 +3,11 @@
 ## Session handoff
 
 - Last updated: 2026-12-06
-- Active phase: Product hardening. The stellium formation-engine port into `/frontend` is complete (worker-settled layout with one shared physics definition, core-first bloom intro, chrome-aware camera framing, per-graph label work); Lunarbit's styles, themes, and the Cortex/Cerise default are unchanged. Phones and tablets below 1024 px now get a compact console (see the 2026-12-06 decision); the desktop console is unchanged. Next: the graph restore target and the owner decisions under Blocked.
+- Active phase: Product hardening. The stellium formation-engine port into `/frontend` is complete (worker-settled layout with one shared physics definition, core-first bloom intro, chrome-aware camera framing, per-graph label work); Lunarbit's styles, themes, and the Cortex/Cerise default are unchanged. Every console control now rides in one small floating toolbar at the foot of the screen on desktop and phones, with a matching Ask pill; phones and tablets below 1024 px open sheets from it (see the 2026-12-06 decisions). Next: the graph restore target and the owner decisions under Blocked.
 - Current branch: `main`, pushed to `origin/main` (`https://github.com/simon-derock/Lunarbit.git`, public).
 - Workspace: a fresh clone made on 2026-10-06. The earlier checkout, its private `data/` corpus, and its processed archives no longer exist; Git history is complete.
-- Last verified implementation commit: `39be878` (`feat(frontend): give phones and tablets an aligned compact console`).
-- Last passing local checks (2026-12-06, Python 3.12.3, Node 22.18): `uv lock --check`, Ruff format/lint, strict MyPy across 45 modules, 394 Python tests with the CI flags, repository hygiene, 60 frontend Vitest tests, TypeScript/Vite production build, the private-key marker scan of `frontend/dist`, and `scripts/verify_frontend_browser.py --strict` against the local graph, including the compact chrome and sheet checks (run on the installed Chrome).
+- Last verified implementation commit: `674f284` (`feat(frontend): float every console control in one small toolbar`).
+- Last passing local checks (2026-12-06, Python 3.12.3, Node 22.18): `uv lock --check`, Ruff format/lint, strict MyPy across 45 modules, 394 Python tests with the CI flags, repository hygiene, 60 frontend Vitest tests, TypeScript/Vite production build, the private-key marker scan of `frontend/dist`, and `scripts/verify_frontend_browser.py --strict` against the local graph, including the floating-toolbar, compact chrome and sheet checks (run on the installed Chrome).
 - Live checks: Aura checks are not runnable (see Blocked). A local Neo4j restored from the export serves the public projection for browser checks (see Local graph).
 - Earlier sessions: the agent transcripts that produced commits up to `c1fe79f` (2026-10-06) were lost. The 2026-10-05 parallel security audits landed as `1787d7c`..`c1fe79f`; their full reports did not survive.
 
@@ -19,10 +19,10 @@
   - Resolution and finance: 139 platform-scoped merchants (102 canonical identities after the 2026-09-13 migration), 423 provisional outlets, 320 item observations, 5,199 Decimal money components, and 256 scoped reconciliations (57 exact, 199 explicit conflicts).
   - Graph and retrieval: temporal economic graph; exact + Lucene + Cohere `embed-v4.0` 1536-d HNSW + RRF + graph expansion + rerank, with citation verification and abstention.
   - Runtime: LangGraph workflow with SQLite checkpoints, authenticated SSE chat, HITL review/resume (graph writes disabled by design), and a separate public-only API process.
-  - Frontend: `/frontend` React 19/Vite 7 graph console with same-origin proxies and a CSP; 19 visual styles, 5 formations, and the curated themes; a compact console for phones and tablets below 1024 px.
+  - Frontend: `/frontend` React 19/Vite 7 graph console with same-origin proxies and a CSP; 19 visual styles, 5 formations, and the curated themes; one floating toolbar and Ask pill on every screen size, with sheets on phones and tablets below 1024 px.
   - Release automation: CI (Python contracts, frontend build, public container boundary with a Playwright responsive smoke against a synthetic graph), CodeQL, dependency review, immutable action pins, and strict checkpoint deserialization.
   - Owner-approved Aura correction (2026-10-05): 70 misassigned direct `ORDERED_FROM` links replaced from a reviewed plan, with a private backup; governed merchant ranking covers 421 orders across 108 restaurants.
-- In progress: nothing mid-flight. The formation-engine port landed as `309357d`..`6fbd4fe` and the compact console as `dc77afc`..`39be878` (see the 2026-12-06 decisions). Fixed on the way: a duplicate `ORDERED_FROM` filter row (`0b99af4`) and a crash that unmounted the console whenever an edge was clicked, on every screen size (`c955556`).
+- In progress: nothing mid-flight. The formation-engine port landed as `309357d`..`6fbd4fe` the compact console as `dc77afc`..`39be878`, and the floating toolbar as `adf2e83`..`674f284` (see the 2026-12-06 decisions). Fixed on the way: a duplicate `ORDERED_FROM` filter row (`0b99af4`) and a crash that unmounted the console whenever an edge was clicked, on every screen size (`c955556`).
 - Local graph (2026-12-06): container `lunarbit-restore-neo4j` (digest-pinned `neo4j:5.26-community` as in CI, bound to 127.0.0.1:7474/7687) on the new volume `lunarbit_restore_neo4j_data`, restored from `database/data/` with the runbook's schema, node and relationship steps: exactly 54,094 nodes and 86,172 relationships. The Cohere vectors were not loaded. Its password is a throwaway kept outside the repository; recreate the container from the export if it is lost. The older volume `lunarbit_neo4j_data` (2026-08-11) is untouched. The public projection through the Vite proxy returns 344 nodes and 83 edges.
 - Blocked:
   - The Aura instance and its credentials were lost in October 2026. On 2026-10-08 the full graph was exported into the private, ignored `database/` folder (54,094 nodes, 86,172 relationships, 24,675 Cohere 1536-d vectors, and the schema; duplicate in `recover/`). `database/SCHEMA_AND_RESTORE.md` is the restore runbook. Until a new instance is restored and the `production` environment secrets are replaced, Live Aura Smoke fails on every push that touches its watched paths (`src/**`, `pyproject.toml`, `uv.lock`, the API image).
@@ -104,6 +104,15 @@ Copy the XML below as initialization context when handing Lunarbit to another co
 7. Complete the cloud release rehearsal (secrets, durable session volume, HTTPS/CORS, monitoring, backups, rollback) and publish, recording the image digest and schema/index versions.
 
 ## Decisions — append-only, newest first
+
+### 2026-12-06 — Float every console control in one small toolbar
+
+- Decision: The owner asked for an Instagram-style floating tab bar, "small and crisp", on web and mobile. View, style, theme, filters, findings, metrics and the repo link now ride in one capsule at the foot of the screen, with a matching Ask pill (beside it on desktop and landscape screens, above it on portrait phones); the header keeps only the wordmark. Tools are icons on a 24 px grid (`frontend/icons.tsx`), named for screen readers and titled with their current value; the open tool sits on a lighter pill. Desktop: 40 px capsule, menus and filters hang above their tool and close on Escape or a click away, findings and metrics stay on side plates the toolbar toggles. Phones: 44 px tools, one sheet at a time between the wordmark and the controls; below 360 px the repo tool drops out. This supersedes the compact console's header rail and dock tabs.
+- Rationale: Bottom controls sit in the thumb zone and give desktop and phones one control model. The capsule is the console's one rounded, floating object; menus, sheets and plates stay flat with hairline rules, and the bar's fills mix from each theme's ink and paper so it holds on light themes.
+- Alternatives rejected: Ask as a toolbar icon (eight tools do not fit 320 px at 44 px, and Ask would hide behind a tap); moving only the header buttons (three stacked bars on phones); merging view, style and theme into one tool (the owner asked for every header button in the bar); glass or blur (not crisp, and against the flat language).
+- Files/contracts affected: `frontend/index.tsx` (`OptionList`, toolbar, Ask pill, `tool` and `plates` state), `frontend/icons.tsx`, `frontend/styles.css`, `scripts/verify_frontend_browser.py` (toolbar contract on desktop and phones).
+- Validation performed: 60 frontend tests; the browser verifier (desktop capsule at most 44 px, level and centred with the Ask pill, view menu above it and closed by Escape; phone menus inside the viewport; shared edges, 44 px targets, 16 px input, no clipping at 390 and 320; all six tools open one sheet on a portrait phone, a landscape phone and a tablet); Chrome captures on dark and light themes with no console errors.
+- Revisit trigger: A new console control needs a home, the toolbar outgrows 320 px phones, or readers miss the visible view, style and theme names.
 
 ### 2026-12-06 — Give phones and tablets a compact console between two rails
 
@@ -248,7 +257,7 @@ Settled decisions moved verbatim to [`docs/adr/decision-log.md`](docs/adr/decisi
 - Should reviewed public fixtures be synthetic, manually redacted, or a combination of both?
 - Should the local `stash@{0}` (the 2026-10-06 edit that deleted nine passing deployment-security test cases) be dropped? HEAD's 34 cases pass and remain authoritative.
 - Should the restored graph live in a new Aura instance, as the runbook assumes, or in a self-hosted Neo4j?
-- Should the desktop console also adopt stellium's fixed-width menus or its Nova default style? Both change the visual identity and were deliberately left out of the engine port and the compact console.
+- Should Lunarbit adopt stellium's Nova default style? It changes the visual identity and was deliberately left out of the engine port and the toolbar work.
 
 ## Important commands
 
