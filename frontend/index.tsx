@@ -12,6 +12,7 @@ import {
   type SortId,
   type Snapshot,
 } from "./graph";
+import { Icon } from "./icons";
 import { useMediaQuery, useViewportState } from "./viewport";
 
 const EMPTY_SNAPSHOT: Snapshot = {
@@ -27,140 +28,68 @@ const LUNARBIT_PRODUCT_URL = "https://github.com/simon-derock/Lunarbit";
 // Tailwind's lg: the desktop console with its side plates. Below it the compact console takes over.
 const DESKTOP_QUERY = "(min-width: 1024px)";
 
-type PanelId = "filters" | "findings" | "metrics";
-type SheetId = PanelId | "node" | "edge";
-const PANEL_TABS: PanelId[] = ["filters", "findings", "metrics"];
+// The floating toolbar: how the graph looks, then what to read about it.
+type LookTool = "view" | "style" | "theme";
+type ToolId = LookTool | "filters" | "findings" | "metrics";
+type SheetId = ToolId | "node" | "edge";
+const LOOK_TOOLS: LookTool[] = ["view", "style", "theme"];
+const READ_TOOLS: ToolId[] = ["filters", "findings", "metrics"];
+const isLook = (id: ToolId): id is LookTool => (LOOK_TOOLS as ToolId[]).includes(id);
+
+type Option = { id: string; name: string; hint?: string; swatches?: string[] };
 
 /* ---------------------------------------------------------------- *
- * Minimal flat menu — a rule-bordered plate, no glass, no radius
+ * One pick from a list — a rule-bordered plate, no glass, no radius
  * ---------------------------------------------------------------- */
-function Menu({
-  tag,
+function OptionList({
+  label,
   value,
   options,
-  onChange,
-  align = "start",
-  width = "16rem",
-  keepOpenOnSelect = false,
-  wheelExplore = false,
+  onPick,
 }: {
-  tag: string;
+  label: string;
   value: string;
-  options: { id: string; name: string; hint?: string; swatches?: string[] }[];
-  onChange: (id: string) => void;
-  align?: "start" | "end";
-  width?: string;
-  keepOpenOnSelect?: boolean;
-  wheelExplore?: boolean;
+  options: Option[];
+  onPick: (id: string) => void;
 }) {
-  const [open, setOpen] = useState(false);
-  const [popoverStyle, setPopoverStyle] = useState<CSSProperties | undefined>();
-  const box = useRef<HTMLDivElement>(null);
-  const active = options.find((o) => o.id === value) ?? options[0]!;
-
-  // Below the desktop breakpoint a menu hangs from the whole control bar, edge to edge with it,
-  // down to the dock's tab rail.
-  const positionPopover = () => {
-    const bar = box.current?.closest(".header-controls");
-    if (!bar || window.matchMedia(DESKTOP_QUERY).matches) {
-      setPopoverStyle(undefined);
-      return;
-    }
-    const rect = bar.getBoundingClientRect();
-    const viewportHeight = window.visualViewport?.height ?? window.innerHeight;
-    // share the bar's bottom hairline, and stop short of the dock's tab rail
-    const top = rect.bottom - 1;
-    const floor = document.querySelector('[data-dock="tabs"]')?.getBoundingClientRect().top ?? viewportHeight;
-    setPopoverStyle({
-      left: `${Math.round(rect.left)}px`,
-      right: "auto",
-      top: `${Math.round(top)}px`,
-      width: `${Math.round(rect.width)}px`,
-      maxHeight: `${Math.max(160, Math.round(floor - 8 - top))}px`,
-    });
-  };
-
-  // laid out before paint, so an opening menu never flashes at its unmeasured place
+  const list = useRef<HTMLDivElement>(null);
+  // Open with the current choice in view. Only the list's own plate scrolls, never the page.
   useLayoutEffect(() => {
-    if (!open) return;
-    const onDoc = (e: PointerEvent) => {
-      if (!box.current?.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener("pointerdown", onDoc);
-    positionPopover();
-    const visual = window.visualViewport;
-    window.addEventListener("resize", positionPopover, { passive: true });
-    visual?.addEventListener("resize", positionPopover, { passive: true });
-    visual?.addEventListener("scroll", positionPopover, { passive: true });
-    return () => {
-      document.removeEventListener("pointerdown", onDoc);
-      window.removeEventListener("resize", positionPopover);
-      visual?.removeEventListener("resize", positionPopover);
-      visual?.removeEventListener("scroll", positionPopover);
-    };
-  }, [open, options.length]);
+    const plate = list.current?.parentElement;
+    const current = list.current?.querySelector<HTMLElement>('[aria-checked="true"]');
+    if (!plate || !current) return;
+    const box = plate.getBoundingClientRect();
+    const row = current.getBoundingClientRect();
+    plate.scrollTop += row.top - box.top - (box.height - row.height) / 2;
+  }, []);
 
   return (
-    <div ref={box} className="relative">
-      <button
-        onClick={() => setOpen((o) => !o)}
-        aria-expanded={open}
-        aria-haspopup="menu"
-        onWheel={(event) => {
-          if (!wheelExplore || options.length < 2) return;
-          event.preventDefault();
-          const currentIndex = Math.max(0, options.findIndex((option) => option.id === value));
-          const direction = event.deltaY > 0 ? 1 : -1;
-          const nextIndex = (currentIndex + direction + options.length) % options.length;
-          onChange(options[nextIndex]!.id);
-        }}
-        data-wheel-explore={wheelExplore ? "true" : undefined}
-        className="plate flex h-9 min-w-[9.5rem] items-center gap-3 px-3 text-left transition-colors hover:border-foreground/40"
-      >
-        <span className="menu-tag tag">{tag}</span>{" "}
-        <span data-menu-value className="flex-1 truncate text-[11px] text-foreground">{active.name}</span>
-        {active.swatches && (
-          <span className="menu-swatches flex gap-[2px]">
-            {active.swatches.slice(0, 4).map((c, i) => (
-              <span key={i} className="h-2.5 w-[3px]" style={{ background: c }} />
-            ))}
-          </span>
-        )}
-        <span className="menu-sign tag" aria-hidden="true">{open ? "—" : "+"}</span>
-      </button>
-      {open && (
-        <div
-          className={`menu-popover menu-popover-${align} absolute z-50 mt-[-1px] max-h-[22rem] overflow-y-auto no-scrollbar`}
-          style={popoverStyle ?? { width, [align === "end" ? "right" : "left"]: 0 }}
+    <div ref={list} data-menu role="menu" aria-label={label} className="option-list">
+      {options.map((o) => (
+        <button
+          key={o.id}
+          type="button"
+          role="menuitemradio"
+          aria-checked={o.id === value}
+          onClick={() => onPick(o.id)}
+          className={`flex w-full items-start gap-2 border-b border-border px-3 py-2.5 text-left transition-colors last:border-b-0 hover:bg-foreground/5 ${
+            o.id === value ? "bg-foreground/[0.07]" : ""
+          }`}
         >
-          {options.map((o) => (
-            <button
-              key={o.id}
-              onClick={() => {
-                onChange(o.id);
-                if (!keepOpenOnSelect) setOpen(false);
-              }}
-              role="menuitem"
-              className={`flex w-full items-start gap-2 border-b border-border px-3 py-2.5 text-left transition-colors last:border-b-0 hover:bg-foreground/5 ${
-                o.id === value ? "bg-foreground/[0.07]" : ""
-              }`}
-            >
-              <span className="tag w-3 pt-[2px]">{o.id === value ? "▪" : ""}</span>
-              <span className="flex-1">
-                <span className="menu-option-name block text-[11px] text-foreground">{o.name}</span>
-                {o.hint && <span className="menu-option-hint mt-[3px] block text-[10px] text-muted-foreground">{o.hint}</span>}
-              </span>
-              {o.swatches && (
-                <span className="flex gap-[2px] pt-[3px]">
-                  {o.swatches.slice(0, 6).map((c, i) => (
-                    <span key={i} className="h-3 w-[3px]" style={{ background: c }} />
-                  ))}
-                </span>
-              )}
-            </button>
-          ))}
-        </div>
-      )}
+          <span className="tag w-3 pt-[2px]">{o.id === value ? "▪" : ""}</span>
+          <span className="flex-1">
+            <span className="menu-option-name block text-[11px] text-foreground">{o.name}</span>
+            {o.hint && <span className="menu-option-hint mt-[3px] block text-[10px] text-muted-foreground">{o.hint}</span>}
+          </span>
+          {o.swatches && (
+            <span className="flex gap-[2px] pt-[3px]">
+              {o.swatches.slice(0, 6).map((c, i) => (
+                <span key={i} className="h-3 w-[3px]" style={{ background: c }} />
+              ))}
+            </span>
+          )}
+        </button>
+      ))}
     </div>
   );
 }
@@ -219,10 +148,10 @@ export function Console() {
   const [mutedRels, setMutedRels] = useState<string[]>([]);
   const [selected, setSelected] = useState<GraphNode | null>(null);
   const [selectedEdge, setSelectedEdge] = useState<Snapshot["graph_edges"][number] | null>(null);
-  // The desktop console opens with its findings plate; on smaller screens the graph comes first.
-  const [panel, setPanel] = useState<PanelId | null>(() =>
-    typeof window !== "undefined" && window.matchMedia(DESKTOP_QUERY).matches ? "findings" : null,
-  );
+  // What the floating toolbar has open: a menu or the filters on desktop, any sheet on compact screens.
+  const [tool, setTool] = useState<ToolId | null>(null);
+  // The desktop keeps findings and metrics on plates beside the graph; the toolbar shows or hides them.
+  const [plates, setPlates] = useState({ findings: true, metrics: true });
   const [ask, setAsk] = useState("");
   const [liveSnapshot, setLiveSnapshot] = useState<Snapshot | null>(null);
   const [merchantSnapshot, setMerchantSnapshot] = useState<Snapshot | null>(null);
@@ -295,8 +224,8 @@ export function Console() {
   const handleNodeSelect = (node: GraphNode | null) => {
     setSelected(node);
     setSelectedEdge(null);
-    // compact screens show one sheet at a time, and the reader's pick replaces the open panel
-    if (node && compact) setPanel(null);
+    // compact screens show one sheet at a time, and the reader's pick replaces the open one
+    if (node && compact) setTool(null);
     if (!node || node.type !== "Merchant") return;
     if (merchantSnapshot && node.id === merchantSnapshot.graph_nodes.find((candidate) => candidate.type === "Merchant")?.id) return;
     merchantAbort.current?.abort();
@@ -318,13 +247,8 @@ export function Console() {
 
   const handleEdgeSelect = (edge: Snapshot["graph_edges"][number] | null) => {
     setSelectedEdge(edge);
-    if (edge && compact) setPanel(null);
+    if (edge && compact) setTool(null);
   };
-
-  // The desktop ledger always shows the metrics, so their sheet exists only on compact screens.
-  useEffect(() => {
-    if (wide) setPanel((current) => (current === "metrics" ? null : current));
-  }, [wide]);
 
   const clearMerchantNeighborhood = () => {
     merchantAbort.current?.abort();
@@ -369,7 +293,7 @@ export function Console() {
     }
     return () => watch.disconnect();
     // conditional overlays mount with these; the observer follows size changes in between
-  }, [compact, selected, selectedEdge, panel, merchantSnapshot, merchantLoading, merchantError, apiState, chatResult]);
+  }, [compact, selected, selectedEdge, tool, plates, merchantSnapshot, merchantLoading, merchantError, apiState, chatResult]);
 
   const theme = THEMES.find((t) => t.id === themeId)!;
   const profile = GRAPH_PROFILES.find((p) => p.id === profileId)!;
@@ -621,17 +545,173 @@ export function Console() {
     </section>
   );
 
-  const askBar = (
-    <div
-      data-dock="ask"
-      className="ask-bar pointer-events-auto flex h-11 w-[34rem] max-w-[calc(100vw-2rem)] items-center gap-2 border px-3"
-      style={{
-        background: "color-mix(in oklab, var(--surface) 92%, var(--foreground))",
-        borderColor: "color-mix(in oklab, var(--border) 40%, var(--foreground))",
-      }}
-    >
-      <span className="tag text-foreground/70">ask</span>
-      <span className="ask-rule h-3.5 w-px bg-border" />
+  const lookOptions: Record<LookTool, Option[]> = {
+    view: GRAPH_PROFILES.map((p) => ({ id: p.id, name: p.name, hint: p.scope })),
+    style: VIZ_PROFILES.map((v) => ({ id: v.id, name: v.name, hint: v.hint })),
+    theme: THEMES.map((t) => ({ id: t.id, name: t.name, hint: t.hint, swatches: Object.values(t.palette.layers) })),
+  };
+  const lookValue: Record<LookTool, string> = { view: profileId, style: vizId, theme: themeId };
+  const lookName: Record<LookTool, string> = { view: profile.name, style: viz.name, theme: theme.name };
+  const pickLook = (id: LookTool, value: string) => {
+    if (id === "view") setProfileId(value);
+    if (id === "theme") setThemeId(value);
+    if (id === "style") {
+      setVizId(value);
+      const next = VIZ_PROFILES.find((v) => v.id === value);
+      if (next && THEMES.some((t) => t.id === next.preferredTheme)) setThemeId(next.preferredTheme);
+    }
+    // a view is a destination; styles and themes stay open so they can be compared
+    if (id === "view") setTool(null);
+  };
+  // on desktop the mouse wheel over a look tool steps through its options
+  const stepLook = (id: LookTool, delta: number) => {
+    if (!delta) return;
+    const list = lookOptions[id];
+    const at = Math.max(0, list.findIndex((o) => o.id === lookValue[id]));
+    pickLook(id, list[(at + (delta > 0 ? 1 : -1) + list.length) % list.length]!.id);
+  };
+  const toolTitle: Record<ToolId, string> = {
+    view: `View · ${profile.name}${wide ? " · scroll to change" : ""}`,
+    style: `Style · ${viz.name}${wide ? " · scroll to change" : ""}`,
+    theme: `Theme · ${theme.name}${wide ? " · scroll to change" : ""}`,
+    filters: `Filter and sort · ${nodes.length} nodes, ${edges.length} relationships`,
+    findings: "Findings",
+    metrics: "Metrics",
+  };
+
+  // One sheet at a time on compact screens; a picked node or relationship takes it over.
+  const sheet: SheetId | null = compact ? (selected ? "node" : selectedEdge ? "edge" : tool) : null;
+  const closeSheet = () => {
+    if (selected) setSelected(null);
+    else if (selectedEdge) setSelectedEdge(null);
+    else setTool(null);
+  };
+  const pressTool = (id: ToolId) => {
+    // the desktop keeps findings and metrics on plates beside the graph; their tools show or hide them
+    if (wide && (id === "findings" || id === "metrics")) {
+      setPlates((current) => ({ ...current, [id]: !current[id] }));
+      return;
+    }
+    const showing = compact ? sheet === id : tool === id;
+    if (compact) {
+      setSelected(null);
+      setSelectedEdge(null);
+    }
+    setTool(showing ? null : id);
+  };
+
+  // Escape closes whatever the toolbar opened; on desktop a click away does too.
+  useEffect(() => {
+    if (!tool && !(compact && (selected || selectedEdge))) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (compact) closeSheet();
+      else setTool(null);
+    };
+    const onPointer = (event: PointerEvent) => {
+      if (wide && tool && !(event.target as Element | null)?.closest?.("[data-toolbar]")) setTool(null);
+    };
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", onPointer);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", onPointer);
+    };
+  }, [tool, wide, compact, selected, selectedEdge]);
+
+  const findingsBody = findingItems.length ? <ul>{findingItems}</ul> : <p className="sheet-note">Findings appear when the live graph loads.</p>;
+  const metricsBody = (
+    <>
+      {snapshot.metrics.length ? (
+        <dl className="metric-grid">
+          {snapshot.metrics.map((m) => (
+            <div key={m.label} className="metric-cell">
+              <dt className="tag">{m.label}</dt>
+              <dd>
+                <span className="serif metric-value">{m.value}</span>
+                <span className="metric-unit">{m.unit}</span>
+              </dd>
+            </div>
+          ))}
+        </dl>
+      ) : (
+        <p className="sheet-note">Metrics appear when the live graph loads.</p>
+      )}
+      <p className="sheet-note">{snapshot.disclosure}</p>
+    </>
+  );
+  const toolBody = (id: ToolId): ReactNode =>
+    isLook(id) ? (
+      <OptionList label={id} value={lookValue[id]} options={lookOptions[id]} onPick={(value) => pickLook(id, value)} />
+    ) : id === "filters" ? (
+      filterFields
+    ) : id === "findings" ? (
+      findingsBody
+    ) : (
+      metricsBody
+    );
+  const sheets: Record<SheetId, { title: string; body: ReactNode }> = {
+    view: { title: `view · ${profile.name}`, body: toolBody("view") },
+    style: { title: `style · ${viz.name}`, body: toolBody("style") },
+    theme: { title: `theme · ${theme.name}`, body: toolBody("theme") },
+    filters: { title: "filter · sort", body: filterFields },
+    findings: { title: "findings · citation gated", body: findingsBody },
+    metrics: { title: "metrics", body: metricsBody },
+    node: { title: `node · ${selected?.type ?? ""}`, body: nodeDetails },
+    edge: { title: "relationship", body: edgeDetails },
+  };
+  const shown = sheet ? sheets[sheet] : null;
+
+  // On desktop the look menus and the filters hang above their tool.
+  const popover = (id: ToolId) => (
+    <div className={`toolbar-popover${id === "filters" ? " toolbar-popover-wide" : ""}`} role="dialog" aria-label={toolTitle[id]}>
+      <div className="toolbar-popover-head">
+        <span className="tag">{isLook(id) ? id : "filter · sort"}</span>
+        <span className="toolbar-popover-meta">{isLook(id) ? lookName[id] : `${nodes.length}n / ${edges.length}e`}</span>
+      </div>
+      <div className="toolbar-popover-body no-scrollbar">{toolBody(id)}</div>
+    </div>
+  );
+  const toolSlot = (id: ToolId) => {
+    const plate = wide && (id === "findings" || id === "metrics");
+    const open = compact ? sheet === id : tool === id;
+    return (
+      <div key={id} className="toolbar-slot">
+        <button
+          type="button"
+          className="toolbar-item"
+          aria-label={id}
+          title={toolTitle[id]}
+          aria-expanded={plate ? undefined : open}
+          aria-pressed={plate ? plates[id as "findings" | "metrics"] : undefined}
+          aria-controls={compact ? "console-sheet" : undefined}
+          onClick={() => pressTool(id)}
+          onWheel={wide && isLook(id) ? (event) => stepLook(id, event.deltaY) : undefined}
+        >
+          <Icon name={id} />
+        </button>
+        {wide && open && !plate && popover(id)}
+      </div>
+    );
+  };
+
+  const toolbar = (
+    <nav data-toolbar className="toolbar" aria-label="Console tools">
+      {LOOK_TOOLS.map(toolSlot)}
+      <span className="toolbar-rule" aria-hidden="true" />
+      {READ_TOOLS.map(toolSlot)}
+      <span className="toolbar-rule toolbar-rule-repo" aria-hidden="true" />
+      <a className="toolbar-item toolbar-repo" href={LUNARBIT_PRODUCT_URL} target="_blank" rel="noreferrer" aria-label="Open Lunarbit on GitHub" title="Lunarbit on GitHub">
+        {githubMark}
+      </a>
+    </nav>
+  );
+
+  const askPill = (
+    <div data-dock="ask" className="ask-pill">
+      <span className="ask-icon">
+        <Icon name="ask" />
+      </span>
       <input
         value={ask}
         onChange={(e) => setAsk(e.target.value)}
@@ -642,68 +722,13 @@ export function Console() {
         }}
         aria-label="Ask Lunarbit"
         placeholder={compact ? "reconcile fees for ORD-4821" : "reconcile delivery fees for ORD-4821"}
-        className="h-full min-w-0 flex-1 bg-transparent text-[11.5px] text-foreground outline-none placeholder:text-muted-foreground/80"
       />
-      <span className="ask-status text-[9.5px] tracking-[0.12em] text-foreground/60" data-idle={queryState ? undefined : "true"}>
-        {queryState ?? (ask ? "enter" : "ask")}
-      </span>
-      <button type="button" onClick={submitAsk} aria-label="Submit question" className="ask-submit" disabled={!ask.trim() || chatBusy}>
-        ↵
+      {queryState && <span className="ask-status">{queryState}</span>}
+      <button type="button" onClick={submitAsk} aria-label="Submit question" className="ask-send" disabled={!ask.trim() || chatBusy}>
+        <Icon name="send" />
       </button>
     </div>
   );
-
-  // One sheet at a time on compact screens; a picked node or relationship wins over the panels.
-  const sheet: SheetId | null = compact ? (selected ? "node" : selectedEdge ? "edge" : panel) : null;
-  const closeSheet = () => {
-    if (selected) setSelected(null);
-    else if (selectedEdge) setSelectedEdge(null);
-    else setPanel(null);
-  };
-  const togglePanel = (id: PanelId) => {
-    const showing = sheet === id;
-    setSelected(null);
-    setSelectedEdge(null);
-    setPanel(showing ? null : id);
-  };
-  const tabValue: Record<PanelId, string> = {
-    filters: `${nodes.length}n / ${edges.length}e`,
-    findings: String(snapshot.findings.length),
-    metrics: String(snapshot.metrics.length),
-  };
-  const sheets: Record<SheetId, { title: string; body: ReactNode }> = {
-    node: { title: `node · ${selected?.type ?? ""}`, body: nodeDetails },
-    edge: { title: "relationship", body: edgeDetails },
-    filters: { title: "filter · sort", body: filterFields },
-    findings: {
-      title: "findings · citation gated",
-      body: findingItems.length ? <ul>{findingItems}</ul> : <p className="sheet-note">Findings appear when the live graph loads.</p>,
-    },
-    metrics: {
-      title: "metrics",
-      body: (
-        <>
-          {snapshot.metrics.length ? (
-            <dl className="metric-grid">
-              {snapshot.metrics.map((m) => (
-                <div key={m.label} className="metric-cell">
-                  <dt className="tag">{m.label}</dt>
-                  <dd>
-                    <span className="serif metric-value">{m.value}</span>
-                    <span className="metric-unit">{m.unit}</span>
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          ) : (
-            <p className="sheet-note">Metrics appear when the live graph loads.</p>
-          )}
-          <p className="sheet-note">{snapshot.disclosure}</p>
-        </>
-      ),
-    },
-  };
-  const shown = sheet ? sheets[sheet] : null;
 
   return (
     <main
@@ -753,9 +778,7 @@ export function Console() {
       <div className="hdr pointer-events-none absolute inset-0" />
       <div className="grain pointer-events-none absolute inset-0" />
 
-
-
-      {/* top bar */}
+      {/* top bar: the wordmark; every control rides in the floating toolbar */}
       <header ref={headerRef} className="pointer-events-none absolute inset-x-0 top-0 flex flex-wrap items-start justify-between gap-2 p-4">
         <div className="brand-row pointer-events-auto flex items-baseline gap-2.5 px-1 pt-1">
           <h1 className="text-foreground">
@@ -772,66 +795,6 @@ export function Console() {
               </span>
             </a>
           </h1>
-          {compact && (
-            <a className="repo-icon" href={LUNARBIT_PRODUCT_URL} target="_blank" rel="noreferrer" aria-label="Open Lunarbit on GitHub" title="Lunarbit on GitHub">
-              {githubMark}
-            </a>
-          )}
-        </div>
-
-
-        <div className="header-controls pointer-events-auto relative flex flex-wrap justify-end gap-2">
-          <Menu
-            tag="view"
-            value={profileId}
-            onChange={setProfileId}
-            align="start"
-            width="17rem"
-            wheelExplore
-            options={GRAPH_PROFILES.map((p) => ({ id: p.id, name: p.name, hint: p.scope }))}
-          />
-          <Menu
-            tag="style"
-            value={vizId}
-            onChange={(id) => {
-              setVizId(id);
-              const next = VIZ_PROFILES.find((v) => v.id === id);
-              if (next && THEMES.some((t) => t.id === next.preferredTheme)) {
-                setThemeId(next.preferredTheme);
-              }
-            }}
-            align="end"
-            width="17rem"
-            keepOpenOnSelect
-            wheelExplore
-            options={VIZ_PROFILES.map((v) => ({ id: v.id, name: v.name, hint: v.hint }))}
-          />
-
-          <Menu
-            tag="theme"
-            value={themeId}
-            onChange={setThemeId}
-            align="end"
-            width="17rem"
-            keepOpenOnSelect
-            wheelExplore
-            options={THEMES.map((t) => ({
-              id: t.id,
-              name: t.name,
-              hint: t.hint,
-              swatches: Object.values(t.palette.layers),
-            }))}
-          />
-          {wide && (
-            <a className="github-link" href="https://github.com/simon-derock/Lunarbit" target="_blank" rel="noreferrer" aria-label="Open Lunarbit on GitHub" title="Lunarbit on GitHub">
-              {githubMark}<span>repo</span>
-            </a>
-          )}
-          {wide && (
-            <span className="menu-wheel-hint menu-wheel-hint-shared" aria-hidden="true">
-              scroll to explore · click to open
-            </span>
-          )}
         </div>
 
         {compact && (merchantSnapshot || merchantLoading || merchantError) && (
@@ -850,19 +813,21 @@ export function Console() {
       {wide && (
         <>
           {/* left: metrics ledger */}
-          <div ref={ledgerRef} className="pointer-events-none absolute left-4 top-1/2 hidden -translate-y-1/2 lg:block">
-            <div className="pointer-events-auto plate w-[12.5rem]">
-              {snapshot.metrics.map((m) => (
-                <div key={m.label} className="border-b border-border px-3 py-2 last:border-b-0">
-                  <div className="tag">{m.label}</div>
-                  <div className="mt-1 flex items-baseline gap-1.5">
-                    <span className="serif text-[19px] leading-none">{m.value}</span>
-                    <span className="text-[9.5px] text-muted-foreground">{m.unit}</span>
+          {plates.metrics && (
+            <div ref={ledgerRef} className="pointer-events-none absolute left-4 top-1/2 hidden -translate-y-1/2 lg:block">
+              <div className="pointer-events-auto plate w-[12.5rem]">
+                {snapshot.metrics.map((m) => (
+                  <div key={m.label} className="border-b border-border px-3 py-2 last:border-b-0">
+                    <div className="tag">{m.label}</div>
+                    <div className="mt-1 flex items-baseline gap-1.5">
+                      <span className="serif text-[19px] leading-none">{m.value}</span>
+                      <span className="text-[9.5px] text-muted-foreground">{m.unit}</span>
+                    </div>
                   </div>
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
-          </div>
+          )}
 
           {/* right: inspector / findings */}
           <div ref={inspectorRef} className="pointer-events-none absolute right-4 top-1/2 hidden w-[19rem] -translate-y-1/2 lg:block">
@@ -885,11 +850,11 @@ export function Console() {
                 {edgeDetails}
               </div>
             ) : (
-              panel === "findings" && (
+              plates.findings && (
                 <div className="pointer-events-auto plate">
                   <div className="flex items-center justify-between border-b border-border px-3 py-2">
                     <span className="tag">findings · citation gated</span>
-                    <button className="tag hover:text-foreground" onClick={() => setPanel(null)}>
+                    <button className="tag hover:text-foreground" onClick={() => setPlates((current) => ({ ...current, findings: false }))}>
                       hide
                     </button>
                   </div>
@@ -901,69 +866,25 @@ export function Console() {
         </>
       )}
 
-      {/* bottom dock */}
-      {compact ? (
-        <footer ref={dockRef} className="dock-compact pointer-events-none absolute inset-x-0 bottom-0">
-          {shown && (
-            <section id="console-sheet" data-sheet={sheet} className="sheet" aria-label={shown.title}>
-              <div className="sheet-head">
-                <span className="tag">{shown.title}</span>
-                <button type="button" className="sheet-close tag" onClick={closeSheet}>close</button>
-              </div>
-              <div className="sheet-body no-scrollbar">{shown.body}</div>
-            </section>
-          )}
-          {answerCard}
-          <div className="dock-bar">
-            <nav data-dock="tabs" className="dock-tabs" aria-label="Graph panels">
-              {PANEL_TABS.map((id) => (
-                <button
-                  key={id}
-                  type="button"
-                  className="dock-tab"
-                  aria-expanded={sheet === id}
-                  aria-controls="console-sheet"
-                  onClick={() => togglePanel(id)}
-                >
-                  <span className="tag">{id}</span>{" "}
-                  <span className="dock-tab-value">{tabValue[id]}</span>
-                </button>
-              ))}
-            </nav>
-            {askBar}
-          </div>
-        </footer>
-      ) : (
-        <footer ref={dockRef} className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-2 p-4">
-          <div className="pointer-events-auto flex items-end gap-2">
-            <div className="plate w-[19rem]">
-              <button
-                className="flex w-full items-center justify-between border-b border-border px-3 py-2"
-                onClick={() => setPanel(panel === "filters" ? null : "filters")}
-              >
-                <span className="tag">filter · sort</span>
-                <span className="text-[10px] text-muted-foreground">
-                  {nodes.length}n / {edges.length}e
-                </span>
-              </button>
-              {panel === "filters" && (
-                <div className="max-h-[24rem] overflow-y-auto no-scrollbar">{filterFields}</div>
-              )}
+      {/* bottom: the open sheet (compact), an answer, then the floating toolbar and the Ask pill */}
+      <footer ref={dockRef} className="dock pointer-events-none absolute inset-x-0 bottom-0">
+        {shown && (
+          <section id="console-sheet" data-sheet={sheet} className="sheet" aria-label={shown.title}>
+            <div className="sheet-head">
+              <span className="tag">{shown.title}</span>
+              <button type="button" className="sheet-close tag" onClick={closeSheet}>close</button>
             </div>
-            {!panel && (
-              <button className="plate h-9 px-3 tag hover:border-foreground/40" onClick={() => setPanel("findings")}>
-                findings
-              </button>
-            )}
-          </div>
+            <div className="sheet-body no-scrollbar">{shown.body}</div>
+          </section>
+        )}
+        {answerCard}
+        <div className="dock-bar">
+          {toolbar}
+          {askPill}
+        </div>
+      </footer>
 
-          {answerCard}
-          {askBar}
-
-        </footer>
-      )}
-
-      <p className="pointer-events-none absolute inset-x-0 bottom-1 mx-auto hidden max-w-2xl text-center text-[9px] text-muted-foreground/70 2xl:block">
+      <p className="pointer-events-none absolute bottom-4 left-4 hidden max-w-md text-[9px] leading-relaxed text-muted-foreground/70 2xl:block">
         {snapshot.disclosure}
       </p>
     </main>

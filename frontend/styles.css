@@ -106,74 +106,6 @@ html {
   .app-shell > footer { padding-block-start: 0.5rem; }
 }
 
-.menu-popover {
-  background: var(--background);
-  border: 1px solid var(--border);
-  overscroll-behavior: contain;
-  scrollbar-width: none;
-}
-.menu-popover-start { left: 0; }
-.menu-popover-end { right: 0; }
-.menu-popover::-webkit-scrollbar { display: none; }
-.menu-wheel-hint {
-  position: absolute;
-  top: calc(100% + 4px);
-  right: 0;
-  z-index: 60;
-  width: max-content;
-  max-width: 15rem;
-  padding: 3px 5px;
-  background: color-mix(in oklab, var(--background) 94%, var(--foreground));
-  color: color-mix(in oklab, var(--muted-foreground) 86%, var(--foreground));
-  font-family: var(--font-mono);
-  font-size: 8px;
-  letter-spacing: 0.12em;
-  opacity: 0.52;
-  pointer-events: none;
-  text-transform: lowercase;
-  transform: translateY(-2px);
-  transition: opacity 140ms ease, transform 140ms ease;
-}
-.menu-wheel-hint-shared {
-  top: calc(100% + 7px);
-  right: 0;
-  padding: 4px 8px;
-  border: 1px solid color-mix(in oklab, var(--border) 85%, var(--foreground));
-  border-radius: 999px;
-  background: color-mix(in oklab, var(--background) 96%, var(--foreground));
-  letter-spacing: 0.1em;
-  transform: translateY(-2px);
-  text-align: center;
-}
-.menu-wheel-hint-shared::before {
-  position: absolute;
-  top: -4px;
-  right: 22px;
-  width: 7px;
-  height: 7px;
-  border-top: 1px solid color-mix(in oklab, var(--border) 85%, var(--foreground));
-  border-left: 1px solid color-mix(in oklab, var(--border) 85%, var(--foreground));
-  background: var(--background);
-  content: "";
-  transform: rotate(45deg);
-}
-.header-controls:hover .menu-wheel-hint-shared,
-.menu-wheel-hint-shared:hover { opacity: 0.92; transform: translateY(0); }
-
-.ask-submit {
-  display: grid;
-  width: 27px;
-  height: 27px;
-  flex: 0 0 auto;
-  place-items: center;
-  border: 1px solid var(--border);
-  color: var(--foreground);
-  font-size: 15px;
-  line-height: 1;
-  transition: border-color 140ms ease, background-color 140ms ease, opacity 140ms ease;
-}
-.ask-submit:hover:not(:disabled) { border-color: var(--foreground); background: var(--foreground); color: var(--background); }
-.ask-submit:disabled { cursor: not-allowed; opacity: 0.35; }
 .ask-answer {
   width: min(34rem, calc(100vw - 2rem));
   border: 1px solid var(--border);
@@ -193,10 +125,7 @@ html {
   body { font-size: 11px; overflow: hidden; }
 }
 @media (pointer: coarse) {
-  button, input, [role="menuitem"] { touch-action: manipulation; }
-  .ask-submit { min-width: 44px; min-height: 44px; }
-  /* there is no wheel to scroll on a touch screen */
-  .menu-wheel-hint { display: none; }
+  button, input, [role^="menuitem"] { touch-action: manipulation; }
 }
 
 body {
@@ -267,60 +196,6 @@ body {
   font-weight: 600;
   letter-spacing: -0.035em;
 }
-
-.header-controls > .relative > button,
-.header-controls > .github-link {
-  border: 1px solid color-mix(in oklab, var(--foreground) 18%, transparent);
-  border-radius: 999px;
-  background: color-mix(in oklab, var(--surface) 64%, transparent);
-  box-shadow: inset 0 1px 0 color-mix(in oklab, var(--foreground) 10%, transparent);
-  transition: border-color 160ms ease, background-color 160ms ease, transform 160ms ease;
-}
-.header-controls > .relative > button:hover,
-.header-controls > .github-link:hover {
-  border-color: color-mix(in oklab, var(--foreground) 48%, transparent);
-  background: color-mix(in oklab, var(--surface) 82%, transparent);
-  transform: translateY(-1px);
-}
-
-/* Final command-bar treatment: controls are typography, not containers. */
-.header-controls > .relative > button,
-.header-controls > .github-link {
-  height: 30px !important;
-  min-width: 0 !important;
-  padding: 0 5px !important;
-  border: 0 !important;
-  border-radius: 0 !important;
-  background: transparent !important;
-  box-shadow: none !important;
-  color: color-mix(in oklab, var(--foreground) 72%, var(--muted-foreground));
-}
-.header-controls > .relative > button:hover,
-.header-controls > .github-link:hover {
-  color: var(--foreground);
-  background: transparent !important;
-  box-shadow: inset 0 -1px 0 color-mix(in oklab, var(--foreground) 58%, transparent) !important;
-}
-
-/* Invisible-at-rest command bar: the controls emerge through typography and
-   a hairline hover cue rather than persistent boxes. */
-.header-controls > .relative > button,
-.header-controls > .github-link {
-  border-color: transparent;
-  background: transparent;
-  box-shadow: none;
-}
-.header-controls > .relative > button:hover,
-.header-controls > .github-link:hover {
-  border-color: transparent;
-  background: transparent;
-  box-shadow: inset 0 -1px 0 color-mix(in oklab, var(--foreground) 55%, transparent);
-  transform: none;
-}
-
-.github-link { order: -1; display: inline-flex; align-self: center; height: 36px; align-items: center; gap: 7px; border: 1px solid var(--border); padding: 0 10px; color: var(--muted-foreground); font-size: 9px; letter-spacing: 0.16em; text-transform: uppercase; transition: color 160ms ease, border-color 160ms ease; }
-.github-link svg { width: 14px; height: 14px; fill: currentColor; }
-.github-link:hover { border-color: color-mix(in oklab, var(--border) 35%, var(--foreground)); color: var(--foreground); }
 
 /* Product wordmark — high-contrast display, optical sizing at display grade */
 @utility wordmark {
@@ -477,27 +352,172 @@ body {
 }
 
 /* ------------------------------------------------------------------ *
- * Compact console: phones, landscape phones and small tablets, below
- * Tailwind's lg. Two rails frame the graph. The header rail sets how
- * the graph looks; the dock rail opens what to read about it. Every
- * plate shares one pair of gutters, every control is at least 44 px,
- * and one sheet at a time opens between the rails.
+ * Floating toolbar. Every console control rides in one small capsule
+ * at the foot of the screen, with the Ask pill beside it (above it on
+ * portrait phones). The capsule is the console's one rounded, floating
+ * object; everything it opens stays a flat plate with hairline rules.
+ * Solid fills and hairlines only, so it stays crisp on any theme.
  * ------------------------------------------------------------------ */
 @keyframes sheet-in {
   from { opacity: 0; }
   to { opacity: 1; }
 }
 
+.app-shell {
+  --bar-fill: color-mix(in oklab, var(--background) 91%, var(--foreground));
+  --bar-rim: color-mix(in oklab, var(--background) 80%, var(--foreground));
+  --bar-hot: color-mix(in oklab, var(--background) 80%, var(--foreground));
+  --bar-ink: color-mix(in oklab, var(--foreground) 64%, var(--background));
+  --tool-w: 38px;
+  --tool-h: 32px;
+  --bar-pad: 3px;
+  --bar-h: calc(var(--tool-h) + 2 * var(--bar-pad) + 2px);
+}
+
+.app-shell > footer.dock {
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 0 max(1rem, calc(var(--safe-right) + 1rem)) max(16px, calc(var(--safe-bottom) + 10px)) max(1rem, calc(var(--safe-left) + 1rem));
+}
+.dock > * { pointer-events: auto; }
+.dock-bar { display: flex; align-items: center; gap: 8px; }
+
+.toolbar {
+  display: flex;
+  height: var(--bar-h);
+  align-items: center;
+  gap: 2px;
+  padding: var(--bar-pad);
+  border: 1px solid var(--bar-rim);
+  border-radius: 999px;
+  background: var(--bar-fill);
+}
+.toolbar-slot { position: relative; display: flex; }
+.toolbar-item {
+  display: grid;
+  width: var(--tool-w);
+  height: var(--tool-h);
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 999px;
+  color: var(--bar-ink);
+  transition: background-color 140ms ease, color 140ms ease;
+}
+.toolbar-item svg { width: 17px; height: 17px; }
+.toolbar-item:hover,
+.toolbar-item[aria-pressed="true"] { color: var(--foreground); }
+.toolbar-item[aria-expanded="true"] { background: var(--bar-hot); color: var(--foreground); }
+.toolbar-repo svg { width: 16px; height: 16px; fill: currentColor; }
+.toolbar-rule { width: 1px; height: 14px; flex: 0 0 auto; margin: 0 4px; background: var(--bar-rim); }
+
+/* desktop: a look menu or the filters hang above their tool */
+.toolbar-popover {
+  position: absolute;
+  bottom: calc(100% + var(--bar-pad) + 11px);
+  left: 50%;
+  z-index: 60;
+  display: flex;
+  width: 17rem;
+  max-height: min(24rem, calc(100dvh - 9rem));
+  flex-direction: column;
+  border: 1px solid var(--border);
+  background: var(--background);
+  transform: translateX(-50%);
+  animation: sheet-in 140ms ease-out;
+}
+.toolbar-popover-wide { width: 19rem; }
+.toolbar-popover-head {
+  display: flex;
+  min-height: 34px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--border);
+}
+.toolbar-popover-meta { overflow: hidden; color: var(--muted-foreground); font-size: 10.5px; text-overflow: ellipsis; white-space: nowrap; }
+.toolbar-popover-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+
+.ask-pill {
+  display: flex;
+  width: 24rem;
+  height: var(--bar-h);
+  align-items: center;
+  gap: 8px;
+  padding: 0 var(--bar-pad) 0 13px;
+  border: 1px solid var(--bar-rim);
+  border-radius: 999px;
+  background: var(--bar-fill);
+  transition: border-color 140ms ease;
+}
+.ask-pill:focus-within { border-color: color-mix(in oklab, var(--background) 52%, var(--foreground)); }
+.ask-icon { display: grid; flex: 0 0 auto; color: var(--bar-ink); }
+.ask-icon svg { width: 15px; height: 15px; }
+.ask-pill input {
+  height: 100%;
+  min-width: 0;
+  flex: 1 1 auto;
+  background: transparent;
+  color: var(--foreground);
+  font-size: 12.5px;
+  outline: none;
+  text-overflow: ellipsis;
+}
+.ask-pill input::placeholder { color: var(--muted-foreground); }
+.ask-status {
+  max-width: 8rem;
+  flex: 0 1 auto;
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.12em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ask-send {
+  display: grid;
+  width: var(--tool-h);
+  height: var(--tool-h);
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--bar-hot);
+  color: var(--foreground);
+  transition: background-color 140ms ease, color 140ms ease, opacity 140ms ease;
+}
+.ask-send svg { width: 15px; height: 15px; }
+.ask-send:hover:not(:disabled) { background: var(--foreground); color: var(--background); }
+.ask-send:disabled { cursor: not-allowed; opacity: 0.35; }
+
+/* keyboard focus reads as a hairline in the foreground colour */
+.toolbar-item:focus-visible,
+.ask-send:focus-visible { outline: 1px solid var(--foreground); outline-offset: 1px; }
+.ask-pill input:focus-visible { outline: none; }
+
+/* Large touch screens on the desktop layout get thumb-sized tools. */
+@media (pointer: coarse) {
+  .app-shell { --tool-w: 46px; --tool-h: 40px; }
+}
+
+/* ------------------------------------------------------------------ *
+ * Compact console: phones, landscape phones and small tablets, below
+ * Tailwind's lg. The toolbar grows to thumb size, and one sheet at a
+ * time rises between the wordmark and the bottom controls.
+ * ------------------------------------------------------------------ */
 @media (max-width: 1023.98px) {
   .app-shell {
     --gutter: 16px;
-    --rail: 46px;
+    --tool-w: 44px;
+    --tool-h: 44px;
     --inset-left: max(var(--gutter), calc(var(--safe-left) + var(--gutter)));
     --inset-right: max(var(--gutter), calc(var(--safe-right) + var(--gutter)));
   }
 
-  /* header: the wordmark and repo link, then the control rail */
-  /* above the dock, so an open menu lies over an open sheet */
   .app-shell > header {
     z-index: 40;
     flex-wrap: wrap;
@@ -505,72 +525,11 @@ body {
     gap: 4px 12px;
     padding: max(8px, calc(var(--safe-top) + var(--titlebar-height) + 4px)) var(--inset-right) 8px var(--inset-left);
   }
-  .brand-row {
-    flex: 0 0 auto;
-    align-items: center;
-    gap: 4px;
-    min-height: 44px;
-    padding: 0;
-  }
+  .brand-row { flex: 0 0 auto; align-items: center; min-height: 44px; padding: 0; }
   /* a 44 px target around the wordmark */
   .brand-row h1 a { padding-block: 12px; }
-  .repo-icon {
-    display: grid;
-    width: 44px;
-    height: 44px;
-    place-items: center;
-    color: var(--muted-foreground);
-    transition: color 160ms ease;
-  }
-  .repo-icon:hover { color: var(--foreground); }
-  .repo-icon svg { width: 18px; height: 18px; fill: currentColor; }
 
-  .app-shell .header-controls {
-    display: grid;
-    flex: 1 1 0;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 0;
-    min-width: 0;
-    max-width: 26rem;
-    margin-left: auto;
-    border: 1px solid var(--border);
-    background: var(--background);
-  }
-  .header-controls > .relative { min-width: 0; }
-  .header-controls > .relative + .relative { border-left: 1px solid var(--border); }
-  .app-shell .header-controls > .relative > button {
-    display: grid !important;
-    grid-template-columns: minmax(0, 1fr) auto auto;
-    grid-template-areas: "tag swatch sign" "value value value";
-    align-content: center;
-    gap: 5px 6px;
-    width: 100%;
-    height: var(--rail) !important;
-    padding: 0 12px !important;
-    color: var(--foreground);
-    box-shadow: none !important;
-  }
-  .app-shell .header-controls > .relative > button[aria-expanded="true"] {
-    box-shadow: inset 0 -1px 0 var(--foreground) !important;
-  }
-  .header-controls .menu-tag { grid-area: tag; letter-spacing: 0.16em; }
-  .header-controls .menu-swatches { grid-area: swatch; align-self: center; }
-  .header-controls .menu-sign { grid-area: sign; letter-spacing: 0; }
-  .header-controls [data-menu-value] { grid-area: value; font-size: 12px; line-height: 1.2; }
-
-  /* menus hang from the whole rail; Menu measures the rail and sets the box */
-  .app-shell .menu-popover {
-    position: fixed;
-    z-index: 60;
-    margin: 0;
-    overflow-y: auto;
-    background: var(--background);
-  }
-  .menu-popover > button { min-height: 48px; align-items: center; padding: 8px 12px; }
-  .menu-popover .menu-option-name { font-size: 13px; }
-  .menu-popover .menu-option-hint { font-size: 11px; line-height: 1.35; }
-
-  /* merchant neighbourhood: a status strip under the control rail */
+  /* merchant neighbourhood: a status strip under the wordmark */
   .merchant-strip {
     display: flex;
     flex: 1 0 100%;
@@ -587,74 +546,26 @@ body {
   .merchant-strip-action { min-width: 44px; height: 44px; padding: 0 12px; border-left: 1px solid var(--border); }
   .merchant-strip-action:hover { color: var(--foreground); }
 
-  /* dock: the open sheet, an answer, then the tab rail and the Ask bar.
-     It grows no higher than the header's measured bottom edge, so a tall
-     sheet scrolls inside itself instead of running under the header. */
-  .app-shell > footer.dock-compact {
-    z-index: 30;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    max-height: calc(100% - var(--header-bottom, 7.5rem));
+  /* the dock grows no higher than the header's measured bottom edge, so a
+     tall sheet scrolls inside itself instead of running under the header */
+  .app-shell > footer.dock {
+    align-items: stretch;
+    max-height: calc(100% - var(--header-bottom, 4rem));
     padding: 8px var(--inset-right) max(16px, calc(var(--safe-bottom) + 8px)) var(--inset-left);
   }
-  .dock-compact > * { pointer-events: auto; }
-  .dock-bar { display: flex; flex: 0 0 auto; gap: 8px; }
-  .dock-tabs {
-    display: grid;
-    flex: 0 0 21rem;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    border: 1px solid var(--border);
-    background: var(--background);
-  }
-  .dock-tab {
-    display: flex;
-    min-width: 0;
-    height: var(--rail);
-    flex-direction: column;
-    align-items: flex-start;
-    justify-content: center;
-    gap: 5px;
-    padding: 0 12px;
-    color: var(--foreground);
-    text-align: left;
-  }
-  .dock-tab + .dock-tab { border-left: 1px solid var(--border); }
-  .dock-tab .tag { letter-spacing: 0.16em; }
-  .dock-tab-value {
-    max-width: 100%;
-    overflow: hidden;
-    color: color-mix(in oklab, var(--foreground) 80%, var(--muted-foreground));
-    font-size: 12px;
-    font-variant-numeric: tabular-nums;
-    line-height: 1.2;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .dock-tab[aria-expanded="true"] { box-shadow: inset 0 1px 0 var(--foreground); }
-  .dock-tab[aria-expanded="true"] .tag { color: var(--foreground); }
-
-  .dock-compact .ask-bar {
-    flex: 1 1 auto;
-    width: auto;
-    max-width: none;
-    min-width: 0;
-    height: 48px;
-    gap: 10px;
-    padding: 0 0 0 12px;
-  }
+  /* one row: a fixed-width toolbar, and the Ask pill takes the rest */
+  .dock-bar { align-self: stretch; }
+  .toolbar { width: 22rem; flex: 0 0 auto; justify-content: space-between; }
+  .toolbar-item { width: auto; min-width: var(--tool-w); flex: 1 1 0; }
+  .toolbar-item svg { width: 19px; height: 19px; }
+  .toolbar-repo svg { width: 18px; height: 18px; }
+  .ask-pill { width: auto; min-width: 0; flex: 1 1 auto; }
   /* 16 px keeps iOS from zooming the page when the field takes focus */
-  .dock-compact .ask-bar input { font-size: 16px; text-overflow: ellipsis; }
-  .dock-compact .ask-status[data-idle] { display: none; }
-  .dock-compact .ask-submit {
-    align-self: stretch;
-    width: 48px;
-    height: auto;
-    border: 0;
-    border-left: 1px solid color-mix(in oklab, var(--border) 40%, var(--foreground));
-    font-size: 17px;
-  }
-  .dock-compact .ask-answer {
+  .ask-pill input { font-size: 16px; }
+  .ask-icon svg { width: 17px; height: 17px; }
+  .ask-send svg { width: 17px; height: 17px; }
+
+  .dock .ask-answer {
     flex: 0 1 auto;
     align-self: flex-end;
     width: min(34rem, 100%);
@@ -667,7 +578,8 @@ body {
     display: flex;
     flex: 0 1 auto;
     flex-direction: column;
-    width: 21rem;
+    align-self: flex-start;
+    width: 22rem;
     max-width: 100%;
     min-height: 0;
     max-height: min(46dvh, 26rem);
@@ -690,6 +602,9 @@ body {
   .sheet-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
   .sheet-body ul { max-height: none; overflow: visible; }
   .sheet-note { padding: 12px; color: var(--muted-foreground); font-size: 10.5px; line-height: 1.5; }
+  .sheet .option-list > button { min-height: 48px; align-items: center; padding-block: 8px; }
+  .sheet .menu-option-name { font-size: 13px; }
+  .sheet .menu-option-hint { font-size: 11px; line-height: 1.35; }
   .sheet .chip { min-height: 30px; padding: 0 9px; font-size: 10px; }
   /* detail text one step up from the desktop plates, for reading at arm's length */
   .sheet .facts { gap: 6px 12px; font-size: 11.5px; }
@@ -702,10 +617,10 @@ body {
      never pushes its value below the neighbouring one */
   .metric-cell {
     display: grid;
+    min-width: 0;
     grid-row: span 2;
     grid-template-rows: subgrid;
     row-gap: 8px;
-    min-width: 0;
     padding: 12px;
     border-bottom: 1px solid var(--border);
   }
@@ -714,23 +629,19 @@ body {
   .metric-value { display: block; font-size: 22px; line-height: 1; font-variant-numeric: tabular-nums; }
   .metric-unit { display: block; margin-top: 5px; color: var(--muted-foreground); font-size: 10.5px; }
 
-  /* keyboard focus reads as a hairline in the foreground colour */
   .app-shell :is(button, a, input):focus-visible { outline: 1px solid var(--foreground); outline-offset: -1px; }
-  .dock-compact .ask-bar input:focus-visible { outline: none; }
-  .dock-compact .ask-bar:focus-within { border-color: color-mix(in oklab, var(--border) 15%, var(--foreground)) !important; }
+  .toolbar-item:focus-visible,
+  .ask-send:focus-visible { outline-offset: 1px; }
+  .ask-pill input:focus-visible { outline: none; }
 }
 
-/* Portrait phones stack each rail on its own line, full width. */
+/* Portrait phones stack the controls: the Ask pill over a full-width toolbar
+   whose tools spread evenly, and a sheet as wide as both. */
 @media (max-width: 639.98px) and (orientation: portrait) {
-  .brand-row { flex: 1 0 100%; justify-content: space-between; }
-  /* the mark, not its 44 px target, lines up with the gutter, and the target stays on screen
-     at the narrowest 12 px gutter */
-  .repo-icon { margin-right: -12px; }
-  .app-shell .header-controls { flex: 1 0 100%; max-width: none; margin-left: 0; }
-  .dock-bar { flex-direction: column; }
-  .dock-tabs { flex: 0 0 auto; }
-  .sheet { width: auto; }
-  .dock-compact .ask-answer { align-self: stretch; width: auto; }
+  .dock-bar { flex-direction: column-reverse; align-items: stretch; }
+  .toolbar { width: auto; }
+  .sheet { align-self: stretch; width: auto; }
+  .dock .ask-answer { align-self: stretch; width: auto; }
 }
 
 /* Short portrait phones keep a usable band of graph above an open sheet. */
@@ -738,15 +649,19 @@ body {
   .sheet { max-height: 40dvh; }
 }
 
-/* Landscape screens set the sheet beside the graph, so it may use the full height between the rails. */
+/* Landscape screens set the sheet beside the graph, so it may use the full height. */
 @media (max-width: 1023.98px) and (orientation: landscape) {
   .sheet { max-height: none; }
 }
 
+/* The narrowest phones keep six thumb-sized tools; the wordmark still links the repository. */
 @media (max-width: 359.98px) {
   .app-shell { --gutter: 12px; }
+  .toolbar-repo,
+  .toolbar-rule-repo { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sheet { animation: none; }
+  .sheet,
+  .toolbar-popover { animation: none; }
 }
