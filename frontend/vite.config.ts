@@ -25,6 +25,7 @@ export default defineConfig(({ mode }) => {
   // Match API routes only; a broad `/api` key also captures Vite's `/api.ts`
   // module request and forwards it to FastAPI, preventing the app from booting.
   server: { port: 5173, strictPort: true, proxy: { "/api/": proxy } },
-  build: { sourcemap: true },
+  // No source maps in the published site: they would hand out the full source as served files.
+  build: { sourcemap: false },
   };
 });
