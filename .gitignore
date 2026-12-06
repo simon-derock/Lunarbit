@@ -6,6 +6,10 @@
 !/data/evals/
 !/data/evals/README.md
 
+# Graph exports and their recovery copies hold the full private graph.
+/database/
+/recover/
+
 # Never commit source communications, invoices, or archive containers.
 *.pdf
 *.mbox
