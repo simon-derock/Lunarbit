@@ -1,11 +1,21 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import ForceGraph2D from "react-force-graph-2d";
-import { formationTargets } from "./graph";
+import { bloomOrigin, bloomPoint, easeOutCubic, frameView, INTRO_MS, type Clearance, type View } from "./camera";
+import { forceSettings, formForce, gravityForces, type ForceSettings } from "./forces";
 import type { GraphEdge, GraphNode, Palette, VizProfile } from "./graph";
+import { layoutRequest, settle, type LayoutResult } from "./layout";
 
 type Pt = { x: number; y: number };
 type LinkDatum = GraphEdge & { source: GraphNode & Pt; target: GraphNode & Pt };
 type LabelSide = "left" | "right" | "top" | "bottom";
+type SimNode = GraphNode & Pt & { vx: number; vy: number; fx?: number; fy?: number };
+interface Layout {
+  nodes: GraphNode[];
+  links: GraphEdge[];
+  settings: ForceSettings;
+  targets: Map<string, Pt>;
+  positions: Map<string, Pt>;
+}
 
 /**
  * Prefer the side away from the local chain direction.  For a left-to-right
@@ -38,6 +48,8 @@ interface Props {
   selectedId: string | null;
   onSelect: (node: GraphNode | null) => void;
   onLinkSelect: (edge: GraphEdge | null) => void;
+  // Screen pixels the console chrome covers on each side; the graph frames itself in the space left.
+  clear?: Clearance;
 }
 
 function useSize() {
@@ -70,7 +82,7 @@ function hash(id: string) {
   return (h >>> 0) / 4294967296;
 }
 
-export function GraphSurface({ nodes, edges, palette, viz, selectedId, onSelect, onLinkSelect }: Props) {
+export function GraphSurface({ nodes, edges, palette, viz, selectedId, onSelect, onLinkSelect, clear }: Props) {
   const { ref, size } = useSize();
   const fgRef = useRef<any>(null);
   const [hovered, setHovered] = useState<string | null>(null);
@@ -80,33 +92,76 @@ export function GraphSurface({ nodes, edges, palette, viz, selectedId, onSelect,
   const labelNeighborsRef = useRef<Map<string, Pt[]>>(new Map());
   const nodeLookupRef = useRef<Map<string, GraphNode>>(new Map());
 
-  const data = useMemo(() => {
+  /* ---------- layout: settled in a worker, so the first frame is the finished shape ---------- */
+  const settings = useMemo(() => forceSettings(viz), [viz]);
+  const layoutKey = useMemo(
+    () =>
+      JSON.stringify([
+        settings,
+        viz.formation,
+        nodes.map((n) => n.id),
+        edges.map((e) => [e.source, e.target]),
+      ]),
+    [settings, viz.formation, nodes, edges],
+  );
+  const [layout, setLayout] = useState<Layout | null>(null);
+  useEffect(() => {
     const ids = new Set(nodes.map((n) => n.id));
-    return {
-      nodes: nodes.map((n) => ({ ...n })),
-      links: edges
-        .filter((e) => ids.has(e.source) && ids.has(e.target))
-        .map((e) => ({ ...e })) as unknown as LinkDatum[],
+    const links = edges.filter((e) => ids.has(e.source) && ids.has(e.target));
+    const request = layoutRequest(layoutKey, nodes, links, viz.formation, settings);
+    let live = true;
+    // Until the new layout lands the current graph stays on screen, so a style change swaps a
+    // finished shape for a finished shape.
+    const accept = (result: LayoutResult) => {
+      if (live) {
+        setLayout({ nodes, links, settings, targets: new Map(request.targets), positions: new Map(result.positions) });
+      }
     };
-  }, [nodes, edges]);
+    if (typeof Worker === "undefined") {
+      accept(settle(request));
+      return () => {
+        live = false;
+      };
+    }
+    const worker = new Worker(new URL("./layout.worker.ts", import.meta.url), { type: "module" });
+    // one layout per worker: it ends as soon as it has answered
+    worker.onmessage = (event: MessageEvent<LayoutResult>) => {
+      worker.terminate();
+      accept(event.data);
+    };
+    worker.onerror = () => {
+      worker.terminate();
+      accept(settle(request));
+    };
+    worker.postMessage(request);
+    return () => {
+      live = false;
+      worker.terminate();
+    };
+    // the key covers nodes, edges, formation and forces
+  }, [layoutKey]);
+
+  const data = useMemo(() => {
+    if (!layout) return { nodes: [] as SimNode[], links: [] as LinkDatum[] };
+    return {
+      nodes: layout.nodes.map((n) => {
+        const at = layout.positions.get(n.id) ?? { x: 0, y: 0 };
+        return { ...n, x: at.x, y: at.y, vx: 0, vy: 0, fx: at.x, fy: at.y } as SimNode;
+      }),
+      links: layout.links.map((e) => ({ ...e })) as unknown as LinkDatum[],
+    };
+  }, [layout]);
 
   useEffect(() => {
     nodeLookupRef.current = new Map(data.nodes.map((node) => [node.id, node]));
   }, [data]);
 
-  /* ---------- fluid intro: reveal envelope eased over ~1.1s ---------- */
+  // A refreshed snapshot with the same topology keeps its settled layout; only node details change.
   useEffect(() => {
-    introRef.current = 0;
-    let raf = 0;
-    const start = performance.now();
-    const tick = (t: number) => {
-      const p = Math.min(1, (t - start) / 1200);
-      introRef.current = 1 - Math.pow(1 - p, 3);
-      if (p < 1) raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [data, viz]);
+    if (!layout || layout.nodes === nodes) return;
+    const latest = new Map(nodes.map((n) => [n.id, n]));
+    for (const node of data.nodes) Object.assign(node, latest.get(node.id));
+  }, [nodes, layout, data]);
 
   const focus = hovered ?? selectedId;
   const near = useMemo(() => {
@@ -119,128 +174,130 @@ export function GraphSurface({ nodes, edges, palette, viz, selectedId, onSelect,
     return set;
   }, [focus, edges]);
 
-  /* ---------- formation: pull nodes onto a silhouette ---------- */
-  const targets = useMemo(() => {
-    // Keep formation coordinates device-independent. The camera fit below is
-    // measured from the actual canvas, so the same topology can adapt to a
-    // narrow phone, tablet split view, or resizable laptop without a second
-    // hard-coded geometry scale fighting the force simulation.
-    return formationTargets(viz.formation, nodes);
-  }, [viz.formation, nodes, size.w]);
-  const targetsRef = useRef(targets);
-  targetsRef.current = targets;
-  const strengthRef = useRef(viz.formStrength);
-  strengthRef.current = viz.formStrength;
-  const simNodes = useRef<(GraphNode & Pt & { vx: number; vy: number; fx?: number; fy?: number })[]>([]);
-
+  /* ---------- live physics: the same forces the worker settled with ---------- */
   useEffect(() => {
+    if (!layout) return;
     const fg = fgRef.current;
-    // the graph is lazy-loaded: retry until the instance exists
+    // the canvas mounts once the stage has a size: wait a frame for it
     if (!fg) {
-      const id = setTimeout(() => setReady((v) => v + 1), 120);
-      return () => clearTimeout(id);
+      const id = requestAnimationFrame(() => setReady((v) => v + 1));
+      return () => cancelAnimationFrame(id);
     }
-    const formed = viz.formStrength > 0;
-    fg.d3Force("charge")?.strength(formed ? viz.charge * 0.06 : viz.charge);
-    fg.d3Force("link")?.distance(viz.linkDistance);
-    fg.d3Force("link")?.strength(formed ? 0.01 : 1);
-    fg.d3Force("center")?.strength?.(formed ? 0 : 1);
-    // spring toward the silhouette, independent of the cooling alpha so the
-    // formation still reads once the simulation has relaxed
-    const form = (() => {
-      const st = strengthRef.current;
-      if (!st) return;
-      for (const nd of simNodes.current) {
-        // Let the pointer own a node while it is being dragged. Without this
-        // guard the formation spring immediately pulled it back under the
-        // cursor, which made organic marks feel impossible to move.
-        if (nd.fx != null || nd.fy != null) continue;
-        const t = targetsRef.current.get(nd.id);
-        if (!t) continue;
-        nd.vx += (t.x - nd.x) * st;
-        nd.vy += (t.y - nd.y) * st;
-      }
-    }) as (() => void) & { initialize?: (ns: unknown[]) => void };
-    form.initialize = (ns: unknown[]) => {
-      simNodes.current = ns as (GraphNode & Pt & { vx: number; vy: number; fx?: number; fy?: number })[];
-    };
-    fg.d3Force("form", form);
-    fg.d3ReheatSimulation?.();
+    const { settings: s, targets } = layout;
+    fg.d3Force("charge")?.strength(s.charge);
+    fg.d3Force("link")?.distance(s.linkDistance).strength(s.linkStrength);
+    fg.d3Force("center")?.strength?.(s.center);
+    const [gx, gy] = gravityForces(s.gravity);
+    fg.d3Force("x", gx);
+    fg.d3Force("y", gy);
+    fg.d3Force("form", formForce(targets, s.form));
     return undefined;
-  }, [viz, data, ready]);
+  }, [layout, data, ready]);
 
-  /* ---------- framing: one instant fit, never fighting the user ---------- */
-  const tickCount = useRef(0);
+  /* ---------- framing: one still camera on the finished shape ---------- */
   const userRef = useRef(false);
-  const fittingRef = useRef(false);
   const programmaticUntilRef = useRef(0);
-  const initialFitUntilRef = useRef(0);
-  const prog = useRef(0);
-  // fit instantly (the opacity envelope carries the motion) and clear the
-  // right-hand findings plate in the same frame — no second animation
-  const fit = useCallback(() => {
-    const fg = fgRef.current;
-    if (!fg) return;
-    if (userRef.current && performance.now() >= initialFitUntilRef.current) return;
-    if (performance.now() < initialFitUntilRef.current) userRef.current = false;
-    fittingRef.current = true;
-    programmaticUntilRef.current = performance.now() + 700;
-    prog.current += 2;
-    // Keep a generous visual margin so style changes never crop or over-zoom
-    // the complete graph beneath the surrounding inspector plates.
-    // Keep the projection large enough to read while leaving room for the
-    // surrounding controls. The previous 220px padding made every formation
-    // look like a tiny thumbnail on wide screens.
-    const compact = size.w > 0 && size.w < 600;
-    // Keep the complete formation comfortably inside the viewport. The live
-    // projection is dense enough that tight framing reads as over-zoomed,
-    // especially on narrow phone screens.
-    const padding = compact
-      ? Math.max(56, Math.min(104, Math.round(size.w * 0.16)))
-      : 60;
-    fg.zoomToFit(padding, compact ? 0 : 220);
-    window.requestAnimationFrame(() => {
-      if (userRef.current && performance.now() >= initialFitUntilRef.current) {
-        fittingRef.current = false;
-        return;
-      }
-      const fittedZoom = fg.zoom();
-      if (typeof fittedZoom === "number" && Number.isFinite(fittedZoom)) {
-        // Leave a little breathing room for safe-area controls without using a
-        // device-specific zoom constant. The getter is sampled after
-        // zoomToFit commits its camera transform.
-        const phoneScale = Math.max(0.34, Math.min(0.4, size.w / 1100));
-        fg.zoom(fittedZoom * (compact ? phoneScale : 1.15), 0);
-      }
-      fittingRef.current = false;
-    });
-  }, [size.h, size.w]);
-  // Formation forces can continue moving nodes after the first engine stop.
-  // Refit a few times during the initial reveal, but never after the user has
-  // taken ownership of the camera or a node.
+  const finalRef = useRef(new Map<string, Pt>());
+  const draggedRef = useRef(new Set<string>());
+  const [animating, setAnimating] = useState(false);
+  const clearLeft = clear?.left ?? 0;
+  const clearRight = clear?.right ?? 0;
+  const clearTop = clear?.top;
+  const clearBottom = clear?.bottom;
+  const clearRef = useRef<Clearance>({ left: clearLeft, right: clearRight, top: clearTop, bottom: clearBottom });
+  clearRef.current = { left: clearLeft, right: clearRight, top: clearTop, bottom: clearBottom };
+  const glideRef = useRef(0);
+  const frame = useCallback(
+    (ms = 0) => {
+      const fg = fgRef.current;
+      const to = frameView(finalRef.current.values(), { w: size.w, h: size.h }, clearRef.current);
+      if (!fg || !to) return;
+      // Our own glide, not the library's: each new framing cancels the one before, so a glide
+      // started for the previous graph can never drag the camera off the next one.
+      const glide = ++glideRef.current;
+      programmaticUntilRef.current = performance.now() + ms + 200;
+      const from = { ...fg.centerAt(), k: fg.zoom() } as View;
+      const start = performance.now();
+      const step = (now: number) => {
+        if (glide !== glideRef.current) return;
+        const t = ms > 0 ? Math.min(1, (now - start) / ms) : 1;
+        const e = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+        fg.zoom(from.k + (to.k - from.k) * e, 0);
+        fg.centerAt(from.x + (to.x - from.x) * e, from.y + (to.y - from.y) * e, 0);
+        if (t < 1) requestAnimationFrame(step);
+      };
+      if (ms > 0) requestAnimationFrame(step);
+      else step(start);
+    },
+    [size.h, size.w],
+  );
+  const frameRef = useRef(frame);
+  frameRef.current = frame;
+  // A resize reframes at once, unless the reader has taken the camera.
   useEffect(() => {
-    if (!size.w || !size.h) return;
-    const timers = [500, 1400, 2600, 5200, 7600].map((delay) => window.setTimeout(fit, delay));
-    return () => timers.forEach((timer) => window.clearTimeout(timer));
-  }, [data, fit, size.h, size.w, viz]);
+    if (!userRef.current) frame();
+  }, [frame]);
+  // A panel opening or closing glides the graph into the space that is left.
+  const panelsSeen = useRef(false);
   useEffect(() => {
-    tickCount.current = 0;
+    if (!panelsSeen.current) {
+      panelsSeen.current = true;
+      return;
+    }
+    if (!userRef.current) frameRef.current(700);
+  }, [clearLeft, clearRight, clearTop, clearBottom]);
+
+  /* ---------- intro: the shape blooms out from its centre, once, then rests ---------- */
+  useLayoutEffect(() => {
+    if (!data.nodes.length) return;
+    const final = new Map(data.nodes.map((n) => [n.id, { x: n.x, y: n.y }]));
+    finalRef.current = final;
     userRef.current = false;
-    initialFitUntilRef.current = performance.now() + 3200;
-    prog.current = 0;
-  }, [data, viz]);
-  const onTick = useCallback(() => {
-    if (userRef.current) return;
-    tickCount.current += 1;
-  }, [fit]);
+    draggedRef.current = new Set();
+    frameRef.current();
+    const { centre, reach } = bloomOrigin(final.values());
+    const place = (t: number) => {
+      for (const n of data.nodes) {
+        if (draggedRef.current.has(n.id)) continue;
+        const at = bloomPoint(final.get(n.id)!, centre, reach, t);
+        n.x = n.fx = at.x;
+        n.y = n.fy = at.y;
+        n.vx = n.vy = 0;
+      }
+    };
+    const release = () => {
+      for (const n of data.nodes) {
+        if (draggedRef.current.has(n.id)) continue;
+        const end = final.get(n.id)!;
+        n.x = end.x;
+        n.y = end.y;
+        n.fx = undefined;
+        n.fy = undefined;
+      }
+      introRef.current = 1;
+      setAnimating(false);
+    };
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      release();
+      return;
+    }
+    introRef.current = 0;
+    place(0);
+    setAnimating(true);
+    const start = performance.now();
+    let raf = requestAnimationFrame(function step(now) {
+      const t = Math.min(1, (now - start) / INTRO_MS);
+      introRef.current = easeOutCubic(Math.min(1, t / 0.7));
+      place(t);
+      if (t < 1) raf = requestAnimationFrame(step);
+      else release();
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [data]);
+
   const markUser = useCallback(() => {
-    if (
-      fittingRef.current ||
-      performance.now() < programmaticUntilRef.current ||
-      performance.now() < initialFitUntilRef.current
-    ) return;
-    if (prog.current > 0) prog.current -= 1;
-    else userRef.current = true;
+    if (performance.now() < programmaticUntilRef.current) return;
+    userRef.current = true;
   }, []);
 
 
@@ -938,10 +995,11 @@ export function GraphSurface({ nodes, edges, palette, viz, selectedId, onSelect,
                 ? "rgba(0,0,0,0)"
                 : palette.paper
             }
+            // The worker already settled the layout; the live engine only answers drags.
             warmupTicks={0}
-            // A short bounded settle keeps style changes responsive; the
-            // formation spring continues to hold structured layouts after it.
-            cooldownTicks={size.w > 0 && size.w < 600 ? 12 : viz.formStrength > 0 ? 42 : 36}
+            cooldownTicks={60}
+            // keep painting through the intro even while the engine rests
+            autoPauseRedraw={!animating}
             d3AlphaDecay={0.11}
             d3VelocityDecay={0.62}
             enableNodeDrag
@@ -990,6 +1048,7 @@ export function GraphSurface({ nodes, edges, palette, viz, selectedId, onSelect,
             onNodeDrag={((raw: unknown) => {
               userRef.current = true;
               const n = raw as GraphNode & Pt & { fx?: number; fy?: number };
+              draggedRef.current.add(n.id);
               n.fx = n.x;
               n.fy = n.y;
             }) as never}
@@ -1005,8 +1064,6 @@ export function GraphSurface({ nodes, edges, palette, viz, selectedId, onSelect,
               onSelect(null);
               onLinkSelect(null);
             }}
-            onEngineTick={onTick}
-            onEngineStop={() => fit()}
             onRenderFramePre={() => {
               labelGridRef.current.clear();
               const neighbors = new Map<string, Pt[]>();
