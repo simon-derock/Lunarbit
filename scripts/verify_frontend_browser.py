@@ -3,7 +3,8 @@
 The verifier is intentionally opt-in: CI can run it in an environment with
 Playwright and a live API, while ordinary Python contract jobs do not need a
 browser binary.  It checks the user-visible graph shell, responsive layout,
-menu containment, and (optionally) the streamed Ask path.
+menu containment, the compact (phone and tablet) chrome and its sheets, and
+(optionally) the streamed Ask path.
 """
 
 from __future__ import annotations
@@ -138,6 +139,143 @@ def _check_menu_containment(page: Any, trigger: Any, label: str, minimum_options
     page.keyboard.press("Escape")
 
 
+# Geometry of the compact chrome: the header control bar, the dock tabs and the Ask bar, every
+# control a thumb can reach, and anything that runs off the screen. `body` hides overflow on
+# phones, so a clipped control never shows up in scrollWidth; boxes are compared instead.
+_COMPACT_CHROME = """() => {
+  const width = document.documentElement.clientWidth;
+  const shown = (el) => {
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden';
+  };
+  const edges = (el) => {
+    if (!el || !shown(el)) return null;
+    const r = el.getBoundingClientRect();
+    return { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+  };
+  const label = (el) => (el.getAttribute('aria-label') || el.textContent || '').trim().slice(0, 32);
+  const clipped = [...document.querySelectorAll('header *, footer *')]
+    .filter(shown)
+    .filter((el) => {
+      const r = el.getBoundingClientRect();
+      return r.left < -0.5 || r.right > width + 0.5;
+    })
+    .map((el) => el.tagName.toLowerCase() + ' ' + label(el));
+  const targets = [...document.querySelectorAll('header button, header a, footer button')]
+    .filter(shown)
+    .map((el) => {
+      const r = el.getBoundingClientRect();
+      return { name: label(el), width: Math.round(r.width), height: Math.round(r.height) };
+    });
+  const input = document.querySelector('[data-dock="ask"] input');
+  return {
+    width,
+    bar: edges(document.querySelector('header .header-controls')),
+    tabs: edges(document.querySelector('[data-dock="tabs"]')),
+    ask: edges(document.querySelector('[data-dock="ask"]')),
+    clipped,
+    targets,
+    inputFont: input ? parseFloat(getComputedStyle(input).fontSize) : 0,
+    truncated: [...document.querySelectorAll('header [data-menu-value]')]
+      .filter((el) => el.scrollWidth > el.clientWidth + 1)
+      .map((el) => el.textContent),
+    hint: [...document.querySelectorAll('.menu-wheel-hint')].some(shown),
+  };
+}"""
+
+_SHEET_GEOMETRY = """() => {
+  const edges = (selector) => {
+    const el = document.querySelector(selector);
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    if (!r.width || !r.height) return null;
+    return { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+  };
+  return {
+    width: document.documentElement.clientWidth,
+    height: document.documentElement.clientHeight,
+    header: edges('header'),
+    sheet: edges('[data-sheet]'),
+    tabs: edges('[data-dock="tabs"]'),
+    close: edges('[data-sheet] .sheet-close'),
+  };
+}"""
+
+
+def _open_at(page: Any, width: int, height: int) -> None:
+    page.set_viewport_size({"width": width, "height": height})
+    page.reload(wait_until="domcontentloaded")
+    page.locator("main.app-shell").wait_for(state="visible", timeout=15_000)
+    page.wait_for_function(
+        """() => Boolean(document.querySelector('canvas')) ||
+        document.body.innerText.toLowerCase().includes('live graph unavailable')""",
+        timeout=15_000,
+    )
+
+
+def _check_compact_chrome(page: Any, name: str, width: int, height: int, *, names: bool) -> None:
+    """One aligned column of chrome on a phone: shared edges, thumb-sized controls, no clipping."""
+    _open_at(page, width, height)
+    found = page.evaluate(_COMPACT_CHROME)
+    _assert(not found["clipped"], f"{name}: chrome runs off the screen: {found['clipped'][:5]}")
+    bar, tabs, ask = found["bar"], found["tabs"], found["ask"]
+    _assert(
+        bar is not None and tabs is not None and ask is not None,
+        f"{name}: header bar, dock tabs or Ask bar missing: {bar}, {tabs}, {ask}",
+    )
+    lefts = [bar["left"], tabs["left"], ask["left"]]
+    rights = [bar["right"], tabs["right"], ask["right"]]
+    _assert(
+        max(lefts) - min(lefts) <= 1 and max(rights) - min(rights) <= 1,
+        f"{name}: header bar, dock tabs and Ask bar do not share edges: {lefts} {rights}",
+    )
+    gutters = (bar["left"], found["width"] - bar["right"])
+    _assert(
+        min(gutters) >= 12 and abs(gutters[0] - gutters[1]) <= 1,
+        f"{name}: uneven or tight side gutters: {gutters}",
+    )
+    small = [t for t in found["targets"] if t["width"] < 44 or t["height"] < 44]
+    _assert(not small, f"{name}: touch targets under 44 px: {small[:4]}")
+    _assert(
+        found["inputFont"] >= 16,
+        f"{name}: Ask input at {found['inputFont']} px makes iOS zoom on focus",
+    )
+    _assert(not found["hint"], f"{name}: the mouse-wheel hint shows on a phone")
+    if names:
+        _assert(not found["truncated"], f"{name}: menu values cut off: {found['truncated']}")
+
+
+def _check_compact_sheets(page: Any, name: str, width: int, height: int) -> None:
+    """Filters, findings and metrics each open one sheet between the header and the dock."""
+    _open_at(page, width, height)
+    tabs = page.locator('[data-dock="tabs"]')
+    _assert(tabs.count() == 1, f"{name}: dock tabs missing")
+    for tab in ("filters", "findings", "metrics"):
+        trigger = tabs.get_by_role("button", name=tab)
+        trigger.click()
+        page.locator("[data-sheet]").wait_for(state="visible", timeout=2_000)
+        found = page.evaluate(_SHEET_GEOMETRY)
+        sheet, header, dock, close = found["sheet"], found["header"], found["tabs"], found["close"]
+        _assert(
+            sheet is not None and header is not None and dock is not None,
+            f"{name} {tab}: sheet geometry missing",
+        )
+        _assert(
+            sheet["top"] >= header["bottom"] - 0.5, f"{name} {tab}: sheet runs under the header"
+        )
+        _assert(sheet["bottom"] <= dock["top"] + 0.5, f"{name} {tab}: sheet covers the dock tabs")
+        _assert(
+            sheet["left"] >= 0 and sheet["right"] <= found["width"],
+            f"{name} {tab}: sheet leaves the screen: {sheet}",
+        )
+        _assert(
+            close is not None and close["top"] >= 0 and close["bottom"] <= found["height"],
+            f"{name} {tab}: the sheet's close control is off screen",
+        )
+        trigger.click()
+        page.locator("[data-sheet]").wait_for(state="hidden", timeout=2_000)
+
+
 def _check_viewport_matrix(page: Any, config: BrowserConfig) -> None:
     """Check representative logical viewports without depending on model names."""
     matrix = {
@@ -202,6 +340,11 @@ def run(config: BrowserConfig) -> int:
             try:
                 _check_shell(page, config)
                 _check_mobile_layout(page, config)
+                _check_compact_chrome(page, "iphone", 390, 844, names=True)
+                _check_compact_chrome(page, "iphone-se", 320, 568, names=False)
+                _check_compact_sheets(page, "iphone", 390, 844)
+                _check_compact_sheets(page, "phone-landscape", 844, 390)
+                _check_compact_sheets(page, "tablet", 900, 1200)
                 _check_viewport_matrix(page, config)
                 if config.chat_question:
                     _check_streamed_chat(page, config.chat_question)
@@ -214,7 +357,7 @@ def run(config: BrowserConfig) -> int:
         for error in errors:
             print(f"FAIL: {error}", file=sys.stderr)
         return 1
-    print("PASS: desktop graph shell, mobile layout, and menu containment")
+    print("PASS: desktop graph shell, mobile layout, menu containment, compact chrome and sheets")
     if config.chat_question:
         print("PASS: streamed Ask answer contract")
     return 0
