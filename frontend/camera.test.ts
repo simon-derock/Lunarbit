@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bloomOrigin, bloomPoint, frameView, type View } from "./camera";
+import { bloomOrigin, bloomPoint, chromeClearance, frameView, type View } from "./camera";
 
 type Pt = { x: number; y: number };
 
@@ -100,5 +100,40 @@ describe("bloom intro", () => {
     expect(scaleAt(rim, 0.3)).toBeCloseTo(0.74, 9);
     expect(scaleAt(core, 0.3)).toBeGreaterThan(scaleAt(rim, 0.3));
     for (const t of [0.2, 0.5, 0.8]) expect(scaleAt(rim, t + 0.1)).toBeGreaterThanOrEqual(scaleAt(rim, t));
+  });
+});
+
+describe("chromeClearance", () => {
+  const box = (left: number, top: number, right: number, bottom: number) => ({ left, top, right, bottom });
+  const hidden = box(0, 0, 0, 0);
+
+  it("measures the stage left between header, dock and the side plates", () => {
+    const clear = chromeClearance(desktop, {
+      header: box(0, 0, 1440, 80),
+      dock: box(0, 808, 1440, 900),
+      leftPanels: [box(16, 340, 216, 560)],
+      rightPanels: [box(1120, 242, 1424, 658)],
+    });
+    expect(clear).toEqual({ left: 216, right: 320, top: 80, bottom: 92 });
+  });
+
+  it("ignores chrome the current layout hides or has not drawn", () => {
+    const clear = chromeClearance(desktop, {
+      header: box(0, 0, 1440, 80),
+      dock: box(0, 808, 1440, 900),
+      leftPanels: [hidden],
+      rightPanels: [box(1120, 450, 1424, 450), null],
+    });
+    expect(clear).toEqual({ left: 0, right: 0, top: 80, bottom: 92 });
+  });
+
+  it("keeps the graph below overlays that drop in under the header", () => {
+    const phone = { w: 390, h: 844 };
+    const clear = chromeClearance(phone, {
+      header: box(0, 0, 390, 96),
+      dock: box(0, 730, 390, 844),
+      overlays: [box(12, 115, 378, 178), hidden],
+    });
+    expect(clear).toEqual({ left: 0, right: 0, top: 178, bottom: 114 });
   });
 });
