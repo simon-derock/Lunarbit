@@ -51,9 +51,13 @@
   border-color: var(--border);
 }
 
+/* The console is one fixed surface: only the graph pans and zooms. The page never scrolls,
+   rubber-bands, or pulls to refresh when a drag starts on the chrome. */
 html,
 body {
   height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
 }
 
 html {
@@ -122,7 +126,7 @@ html {
 .ask-history { display: grid; gap: 3px; margin-top: 10px; border-top: 1px solid var(--border); padding-top: 8px; color: var(--muted-foreground); font-size: 9px; }
 
 @media (max-width: 800px) {
-  body { font-size: 11px; overflow: hidden; }
+  body { font-size: 11px; }
 }
 @media (pointer: coarse) {
   button, input, [role^="menuitem"] { touch-action: manipulation; }
@@ -181,7 +185,6 @@ body {
   -webkit-font-smoothing: subpixel-antialiased;
 }
 .brandmark a { color: inherit; text-decoration: none; }
-.brandmark a:hover { color: var(--foreground); }
 .brandmark-initial {
   display: inline-block;
   vertical-align: -0.025em;
@@ -231,22 +234,48 @@ body {
   mix-blend-mode: overlay;
 }
 
-/* Aurum Dust: a restrained, slow particulate field behind the graph. */
-@keyframes aurum-drift {
-  from { background-position: 0 0, 38px 74px, 0 0; }
-  to { background-position: 120px -90px, -80px 140px, 0 0; }
+/* Drifting dust (Aurum Dust, Obsidian Observatory, Black Opal). Each moving field is a
+   pseudo-element that travels exactly one tile per loop by transform, so the loop is seamless and
+   runs on the compositor: animating background-position would repaint the whole screen on every
+   frame for as long as the page is open. The still fields and the vignette stay on the element. */
+.theme-aurum-dust .grain,
+.theme-obsidian-observatory .grain,
+.theme-black-opal .grain {
+  overflow: hidden;
+  opacity: .2;
+  mix-blend-mode: screen;
 }
+.theme-aurum-dust .grain::before,
+.theme-aurum-dust .grain::after,
+.theme-obsidian-observatory .grain::before,
+.theme-obsidian-observatory .grain::after,
+.theme-black-opal .grain::before,
+.theme-black-opal .grain::after {
+  position: absolute;
+  inset: -320px;
+  content: "";
+  will-change: transform;
+}
+
+/* Aurum Dust: a restrained, slow particulate field behind the graph. */
+@keyframes aurum-drift-near { to { transform: translate3d(180px, -220px, 0); } }
+@keyframes aurum-drift-far { to { transform: translate3d(-260px, 300px, 0); } }
 
 .theme-aurum-dust .grain {
   background-image:
-    radial-gradient(circle at 12% 22%, rgba(244,213,139,.34) 0 1px, transparent 1.8px),
-    radial-gradient(circle at 72% 66%, rgba(230,189,103,.24) 0 1px, transparent 1.7px),
     radial-gradient(circle at 42% 82%, rgba(255,239,184,.18) 0 .8px, transparent 1.6px),
     radial-gradient(ellipse at center, transparent 42%, rgba(18,16,13,.36) 100%);
-  background-size: 180px 220px, 260px 300px, 340px 260px, 100% 100%;
-  opacity: .2;
-  mix-blend-mode: screen;
-  animation: aurum-drift 24s linear infinite;
+  background-size: 340px 260px, 100% 100%;
+}
+.theme-aurum-dust .grain::before {
+  background-image: radial-gradient(circle at 12% 22%, rgba(244,213,139,.34) 0 1px, transparent 1.8px);
+  background-size: 180px 220px;
+  animation: aurum-drift-near 45s linear infinite;
+}
+.theme-aurum-dust .grain::after {
+  background-image: radial-gradient(circle at 72% 66%, rgba(230,189,103,.24) 0 1px, transparent 1.7px);
+  background-size: 260px 300px;
+  animation: aurum-drift-far 71s linear infinite;
 }
 
 /* A luminous gold cosmos rather than the flat paper treatment used by the
@@ -274,10 +303,8 @@ body {
 }
 
 /* Premium editorial atmospheres for the three new graph studies. */
-@keyframes observatory-drift {
-  from { background-position: 0 0, 42px 86px, 0 0; }
-  to { background-position: 150px -110px, -90px 150px, 0 0; }
-}
+@keyframes observatory-drift-near { to { transform: translate3d(190px, -220px, 0); } }
+@keyframes observatory-drift-far { to { transform: translate3d(-270px, 300px, 0); } }
 
 .theme-obsidian-observatory {
   background:
@@ -288,14 +315,21 @@ body {
 
 .theme-obsidian-observatory .grain,
 .theme-black-opal .grain {
-  background-image:
-    radial-gradient(circle at 16% 22%, rgba(255, 244, 215, .3) 0 1px, transparent 1.8px),
-    radial-gradient(circle at 74% 66%, rgba(215, 221, 226, .2) 0 1px, transparent 1.7px),
-    radial-gradient(ellipse at center, transparent 42%, rgba(0, 0, 0, .36) 100%);
-  background-size: 190px 220px, 270px 300px, 100% 100%;
+  background-image: radial-gradient(ellipse at center, transparent 42%, rgba(0, 0, 0, .36) 100%);
+  background-size: 100% 100%;
   opacity: .18;
-  mix-blend-mode: screen;
-  animation: observatory-drift 30s linear infinite;
+}
+.theme-obsidian-observatory .grain::before,
+.theme-black-opal .grain::before {
+  background-image: radial-gradient(circle at 16% 22%, rgba(255, 244, 215, .3) 0 1px, transparent 1.8px);
+  background-size: 190px 220px;
+  animation: observatory-drift-near 47s linear infinite;
+}
+.theme-obsidian-observatory .grain::after,
+.theme-black-opal .grain::after {
+  background-image: radial-gradient(circle at 74% 66%, rgba(215, 221, 226, .2) 0 1px, transparent 1.7px);
+  background-size: 270px 300px;
+  animation: observatory-drift-far 82s linear infinite;
 }
 
 .theme-black-opal {
@@ -407,7 +441,6 @@ body {
   transition: background-color 140ms ease, color 140ms ease;
 }
 .toolbar-item svg { width: 17px; height: 17px; }
-.toolbar-item:hover,
 .toolbar-item[aria-pressed="true"] { color: var(--foreground); }
 .toolbar-item[aria-expanded="true"] { background: var(--bar-hot); color: var(--foreground); }
 .toolbar-repo svg { width: 16px; height: 16px; fill: currentColor; }
@@ -491,7 +524,6 @@ body {
   transition: background-color 140ms ease, color 140ms ease, opacity 140ms ease;
 }
 .ask-send svg { width: 15px; height: 15px; }
-.ask-send:hover:not(:disabled) { background: var(--foreground); color: var(--background); }
 .ask-send:disabled { cursor: not-allowed; opacity: 0.35; }
 
 /* keyboard focus reads as a hairline in the foreground colour */
@@ -502,6 +534,8 @@ body {
 /* Large touch screens on the desktop layout get thumb-sized tools. */
 @media (pointer: coarse) {
   .app-shell { --tool-w: 46px; --tool-h: 40px; }
+  /* iOS zooms the page into any input set under 16 px */
+  .ask-pill input { font-size: 16px; }
 }
 
 /* ------------------------------------------------------------------ *
@@ -544,7 +578,6 @@ body {
   .merchant-strip > .tag:first-child { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .merchant-strip-meta { color: var(--muted-foreground); font-size: 11px; font-variant-numeric: tabular-nums; }
   .merchant-strip-action { min-width: 44px; height: 44px; padding: 0 12px; border-left: 1px solid var(--border); }
-  .merchant-strip-action:hover { color: var(--foreground); }
 
   /* the dock grows no higher than the header's measured bottom edge, so a
      tall sheet scrolls inside itself instead of running under the header */
@@ -598,7 +631,6 @@ body {
   }
   .sheet-head > .tag:first-child { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .sheet-close { min-width: 44px; height: 44px; padding: 0 12px; }
-  .sheet-close:hover { color: var(--foreground); }
   .sheet-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
   .sheet-body ul { max-height: none; overflow: visible; }
   .sheet-note { padding: 12px; color: var(--muted-foreground); font-size: 10.5px; line-height: 1.5; }
@@ -663,5 +695,17 @@ body {
 
 @media (prefers-reduced-motion: reduce) {
   .sheet,
-  .toolbar-popover { animation: none; }
+  .toolbar-popover,
+  .grain::before,
+  .grain::after { animation: none; }
+}
+
+/* Hover answers a pointer that can hover. A tap leaves :hover on the last control a finger
+   touched, which would keep a closed tool looking lit. */
+@media (hover: hover) {
+  .brandmark a:hover,
+  .toolbar-item:hover,
+  .merchant-strip-action:hover,
+  .sheet-close:hover { color: var(--foreground); }
+  .ask-send:hover:not(:disabled) { background: var(--foreground); color: var(--background); }
 }
