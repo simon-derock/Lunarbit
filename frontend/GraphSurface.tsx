@@ -318,14 +318,15 @@ export function GraphSurface({ nodes, edges, palette, viz, selectedId, onSelect,
   }, [data]);
 
   /* ---------- taps: what lies under the pointer, read from where the graph is drawn now ---------- */
-  const pickRef = useRef<(event: PointerEvent) => void>(() => undefined);
-  pickRef.current = (event: PointerEvent) => {
+  // A tap picks what lay under the pointer where it landed; a finger's drift on the way up is noise.
+  const pickRef = useRef<(landed: Pt, pointer: string) => void>(() => undefined);
+  pickRef.current = (landed: Pt, pointer: string) => {
     const fg = fgRef.current;
     const box = ref.current?.getBoundingClientRect();
     if (!fg || !box) return;
     const k = fg.zoom() as number;
-    const at = fg.screen2GraphCoords(event.clientX - box.left, event.clientY - box.top) as Pt;
-    const node = pickNode(data.nodes, at, (n) => nodeHitRadius(n.weight, viz.scale, k, event.pointerType));
+    const at = fg.screen2GraphCoords(landed.x - box.left, landed.y - box.top) as Pt;
+    const node = pickNode(data.nodes, at, (n) => nodeHitRadius(n.weight, viz.scale, k, pointer));
     if (node) {
       onLinkSelect(null);
       onSelect(node);
@@ -352,7 +353,9 @@ export function GraphSurface({ nodes, edges, palette, viz, selectedId, onSelect,
       const pinched = pinch;
       if (!presses.size) pinch = false;
       if (!start || pinched || event.type !== "pointerup") return;
-      if (isTap(start, { x: event.clientX, y: event.clientY }, event.pointerType)) pickRef.current(event);
+      if (isTap(start, { x: event.clientX, y: event.clientY }, event.pointerType)) {
+        pickRef.current(start, event.pointerType);
+      }
     };
     stage.addEventListener("pointerdown", press);
     // a press can end off the graph, so the release is heard on the window
