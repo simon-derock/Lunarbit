@@ -1148,7 +1148,6 @@ export const GRAPH_PROFILES: GraphProfile[] = [
       "USES",
       "CONTAINS",
       "FULFILLED_BY",
-      "ORDERED_FROM",
       "HAS_LINE",
       "HAS_ITEM",
       "HAS_MONEY_COMPONENT",
