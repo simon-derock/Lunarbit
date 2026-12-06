@@ -13,7 +13,8 @@ async function fetchWithRetry(input: RequestInfo | URL, init?: RequestInit, atte
   for (let attempt = 0; attempt < attempts; attempt += 1) {
     try {
       const response = await fetch(input, init);
-      if (response.ok || attempt === attempts - 1) return response;
+      // a refusal (4xx) would only be refused again; server and network failures get another try
+      if (response.ok || response.status < 500 || attempt === attempts - 1) return response;
       lastError = new Error(`request failed: ${response.status}`);
     } catch (error) {
       lastError = error;

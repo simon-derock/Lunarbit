@@ -158,6 +158,8 @@ export function Console() {
   const [merchantLoading, setMerchantLoading] = useState(false);
   const [merchantError, setMerchantError] = useState<string | null>(null);
   const [apiState, setApiState] = useState<"loading" | "cached" | "live" | "error">("loading");
+  // each press of "try again" asks for the projection once more
+  const [attempt, setAttempt] = useState(0);
   const [queryState, setQueryState] = useState<string | null>(null);
   const [chatResult, setChatResult] = useState<ChatStreamResult | null>(null);
   const [chatBusy, setChatBusy] = useState(false);
@@ -339,7 +341,7 @@ export function Console() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [attempt]);
 
   const snapshot = merchantSnapshot ?? liveSnapshot ?? EMPTY_SNAPSHOT;
 
@@ -753,13 +755,22 @@ export function Console() {
         clear={chrome}
       />
 
-      {apiState === "error" && (
-        <div className="pointer-events-auto absolute inset-x-0 top-1/2 mx-auto w-[min(34rem,calc(100%-2rem))] -translate-y-1/2 border border-[color:var(--destructive)] bg-background p-5 text-center">
+      {/* Only an empty stage shows the failure: a graph already on screen stays usable. */}
+      {!liveSnapshot && (apiState === "error" || (attempt > 0 && apiState === "loading")) && (
+        <div role="alert" className="pointer-events-auto absolute inset-x-0 top-1/2 mx-auto w-[min(34rem,calc(100%-2rem))] -translate-y-1/2 border border-[color:var(--destructive)] bg-background p-5 text-center">
           <div className="tag text-[color:var(--destructive)]">live graph unavailable</div>
-          <p className="serif mt-2 text-[18px]">Start the FastAPI + Neo4j service to load Lunarbit data.</p>
+          <p className="serif mt-2 text-[18px]">The graph service did not answer.</p>
           <p className="mt-2 text-[10px] leading-relaxed text-muted-foreground">
-            No synthetic nodes are rendered. The console is waiting for the verified public projection.
+            Lunarbit draws only the verified public projection, never stand-in data. Try again in a moment.
           </p>
+          <button
+            type="button"
+            onClick={() => setAttempt((count) => count + 1)}
+            disabled={apiState === "loading"}
+            className="tag mt-4 min-h-11 border border-border px-4 hover:text-foreground disabled:cursor-wait disabled:opacity-55"
+          >
+            {apiState === "loading" ? "trying again…" : "try again"}
+          </button>
         </div>
       )}
 
