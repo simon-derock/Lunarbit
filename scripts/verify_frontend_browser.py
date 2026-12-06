@@ -371,6 +371,56 @@ _CANVAS_CHANGES = """async () => {
   return changed;
 }"""
 
+
+def _fixture_snapshot(title_prefix: str = "") -> dict[str, Any]:
+    """A fixed public graph for the checks that tap nodes, whatever graph the API serves.
+
+    A platform, four orders, their items and three fees; no merchants, whose neighbourhoods would
+    swap the graph mid-check.
+    """
+    nodes = [("platform", "Platform", "Verifier platform")]
+    nodes += [(f"order-{i}", "Order", f"Order V{i}") for i in range(1, 5)]
+    nodes += [(f"item-{i}", "Item", f"Item {i}") for i in range(1, 5)]
+    nodes += [(f"fee-{i}", "MoneyComponent", f"Delivery fee INR {i}0") for i in range(1, 4)]
+    edges = [("platform", f"order-{i}", "USES") for i in range(1, 5)]
+    edges += [(f"order-{i}", f"item-{i}", "HAS_ITEM") for i in range(1, 5)]
+    edges += [(f"order-{i}", f"fee-{i}", "HAS_MONEY_COMPONENT") for i in range(1, 4)]
+    return {
+        "mode": "verifier_fixture",
+        "disclosure": "A fixed graph for the browser verifier.",
+        "metrics": [{"label": "Visible nodes", "value": str(len(nodes)), "detail": None}],
+        "sample_questions": ["Which orders share a platform?"],
+        "nodes": [
+            {
+                "id": f"pub:node:{key}",
+                "label": label,
+                "title": title_prefix + title,
+                "subtitle": title_prefix or "Verifier fixture",
+                "properties": {},
+            }
+            for key, label, title in nodes
+        ],
+        "edges": [
+            {
+                "id": f"pub:edge:{index}",
+                "source": f"pub:node:{source}",
+                "target": f"pub:node:{target}",
+                "relationship": relationship,
+                "properties": {},
+            }
+            for index, (source, target, relationship) in enumerate(edges)
+        ],
+    }
+
+
+def _serve_fixture(page: Any, title_prefix: str = "") -> None:
+    body = json.dumps(_fixture_snapshot(title_prefix))
+    page.route(
+        "**/snapshot",
+        lambda route: route.fulfill(status=200, content_type="application/json", body=body),
+    )
+
+
 # A node's details: the inspector plate on desktop, the node sheet on a phone.
 _NODE_TAG = re.compile(r"^node ·", re.IGNORECASE)
 
@@ -479,6 +529,7 @@ def _check_reduced_motion(browser: Any, url: str) -> None:
     context = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce")
     try:
         page = context.new_page()
+        _serve_fixture(page)
         page.goto(url, wait_until="domcontentloaded")
         _wait_for_graph(page)
         _tool(page, "style").click()
@@ -505,21 +556,25 @@ def _check_reduced_motion(browser: Any, url: str) -> None:
 
 def _check_click_after_pan(page: Any) -> None:
     """A click straight after a pan selects the node drawn under the pointer."""
-    _open_at(page, 1440, 900)
-    page.wait_for_timeout(2_500)
-    x, y, label = _find_node(page, lambda px, py: page.mouse.click(px, py), compact=False)
-    _clear_selection(page, compact=False)
-    for dx, dy in ((70, 45), (-70, -45)):
-        _pan(page, dx, dy)
-        x, y = x + dx, y + dy
-        page.mouse.click(x, y)
-        page.wait_for_timeout(150)
-        picked = _selection(page, compact=False)
-        _assert(
-            picked is not None and picked[1] == label,
-            f"a click right after a pan picked {picked} instead of {label!r}",
-        )
+    _serve_fixture(page)
+    try:
+        _open_at(page, 1440, 900)
+        page.wait_for_timeout(2_500)
+        x, y, label = _find_node(page, lambda px, py: page.mouse.click(px, py), compact=False)
         _clear_selection(page, compact=False)
+        for dx, dy in ((70, 45), (-70, -45)):
+            _pan(page, dx, dy)
+            x, y = x + dx, y + dy
+            page.mouse.click(x, y)
+            page.wait_for_timeout(150)
+            picked = _selection(page, compact=False)
+            _assert(
+                picked is not None and picked[1] == label,
+                f"a click right after a pan picked {picked} instead of {label!r}",
+            )
+            _clear_selection(page, compact=False)
+    finally:
+        page.unroute("**/snapshot")
 
 
 def _check_shaky_tap(browser: Any, url: str) -> None:
@@ -529,6 +584,7 @@ def _check_shaky_tap(browser: Any, url: str) -> None:
     )
     try:
         page = context.new_page()
+        _serve_fixture(page)
         page.goto(url, wait_until="domcontentloaded")
         _wait_for_graph(page)
         page.wait_for_timeout(2_500)
@@ -595,13 +651,14 @@ def _check_failure_state(browser: Any, url: str) -> None:
     """A failed load says what happened, offers another try, and never hides a cached graph."""
     context = browser.new_context(viewport={"width": 1440, "height": 900})
     state = {"failing": True, "refusals": 0}
+    fixture = json.dumps(_fixture_snapshot())
 
     def answer(route: Any) -> None:
         if state["failing"]:
             state["refusals"] += 1
             route.fulfill(status=503, body="unavailable")
         else:
-            route.continue_()
+            route.fulfill(status=200, content_type="application/json", body=fixture)
 
     try:
         page = context.new_page()
@@ -676,16 +733,7 @@ def _check_graph_text_is_inert(browser: Any, url: str) -> None:
     context = browser.new_context(viewport={"width": 1440, "height": 900})
     try:
         page = context.new_page()
-        payload = page.request.get(url.rstrip("/") + "/api/public/snapshot").json()
-        hostile = '<img src="x" onerror="window.__lunarbitInjected = 1">'
-        for node in payload["nodes"]:
-            node["title"] = hostile + node["title"]
-            node["subtitle"] = hostile
-        body = json.dumps(payload)
-        page.route(
-            "**/snapshot",
-            lambda route: route.fulfill(status=200, content_type="application/json", body=body),
-        )
+        _serve_fixture(page, title_prefix='<img src="x" onerror="window.__lunarbitInjected = 1">')
         page.goto(url, wait_until="domcontentloaded")
         _wait_for_graph(page)
         page.wait_for_timeout(2_500)
