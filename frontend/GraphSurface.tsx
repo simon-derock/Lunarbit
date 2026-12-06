@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import ForceGraph2D from "react-force-graph-2d";
 import { bloomOrigin, bloomPoint, easeOutCubic, frameView, INTRO_MS, type Clearance, type View } from "./camera";
 import { forceSettings, formForce, gravityForces, type ForceSettings } from "./forces";
-import type { GraphEdge, GraphNode, Palette, VizProfile } from "./graph";
+import { plainEdge, type GraphEdge, type GraphNode, type Palette, type VizProfile } from "./graph";
 import { LABEL_FAMILY, labelNeighbours, labelWidth as measureLabel } from "./labels";
 import { layoutRequest, settle, type LayoutResult } from "./layout";
 
@@ -1044,7 +1044,7 @@ export function GraphSurface({ nodes, edges, palette, viz, selectedId, onSelect,
             }) as never}
             onLinkClick={((l: unknown) => {
               onSelect(null);
-              onLinkSelect(l as GraphEdge);
+              onLinkSelect(plainEdge(l as LinkDatum));
             }) as never}
             onNodeDrag={((raw: unknown) => {
               userRef.current = true;

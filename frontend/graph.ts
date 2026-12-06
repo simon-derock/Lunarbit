@@ -32,6 +32,24 @@ export interface GraphEdge {
   provenance_label: string;
 }
 
+type EdgeEnd = string | { id: string };
+
+/**
+ * A clicked canvas link as the console's own data. The canvas engine replaces each link's ends
+ * with its live node objects and adds bookkeeping fields, none of which the inspector can render.
+ */
+export function plainEdge(link: Omit<GraphEdge, "source" | "target"> & { source: EdgeEnd; target: EdgeEnd }): GraphEdge {
+  const end = (value: EdgeEnd) => (typeof value === "string" ? value : value.id);
+  return {
+    id: link.id,
+    source: end(link.source),
+    target: end(link.target),
+    relationship_type: link.relationship_type,
+    confidence: link.confidence,
+    provenance_label: link.provenance_label,
+  };
+}
+
 export interface Metric {
   label: string;
   value: string;
