@@ -823,8 +823,8 @@ export function Console() {
 
       {wide && (
         <>
-          {/* left: metrics ledger */}
-          {plates.metrics && (
+          {/* left: metrics ledger, once there are metrics to show */}
+          {plates.metrics && snapshot.metrics.length > 0 && (
             <div ref={ledgerRef} className="pointer-events-none absolute left-4 top-1/2 hidden -translate-y-1/2 lg:block">
               <div className="pointer-events-auto plate w-[12.5rem]">
                 {snapshot.metrics.map((m) => (
@@ -861,7 +861,7 @@ export function Console() {
                 {edgeDetails}
               </div>
             ) : (
-              plates.findings && (
+              plates.findings && findingItems.length > 0 && (
                 <div className="pointer-events-auto plate">
                   <div className="flex items-center justify-between border-b border-border px-3 py-2">
                     <span className="tag">findings · citation gated</span>
