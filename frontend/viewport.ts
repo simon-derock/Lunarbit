@@ -97,3 +97,21 @@ export function useViewportState(): ViewportState {
 
   return state;
 }
+
+/**
+ * Report at most `limit` as the device pixel ratio. The graph library sizes its canvases (the one
+ * drawn and its hidden hit map) from window.devicePixelRatio and has no setting for it; past 2x a
+ * canvas holds more than twice the pixels of a 2x one, in memory and on every frame, for lines the
+ * eye does not tell apart. CSS resolution queries are untouched.
+ */
+export function capDevicePixelRatio(limit: number): void {
+  if (typeof window === "undefined") return;
+  const native = Object.getOwnPropertyDescriptor(window, "devicePixelRatio");
+  const read = native?.get;
+  if (!read || !native.configurable) return;
+  Object.defineProperty(window, "devicePixelRatio", {
+    configurable: true,
+    enumerable: native.enumerable,
+    get: () => Math.min(limit, read.call(window) as number),
+  });
+}

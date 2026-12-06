@@ -6,7 +6,11 @@ import { plainEdge, type GraphEdge, type GraphNode, type Palette, type VizProfil
 import { LABEL_FAMILY, labelNeighbours, labelWidth as measureLabel } from "./labels";
 import { layoutRequest, settle, type LayoutResult } from "./layout";
 import { isTap, linkHitHalfWidth, nodeHitRadius, pickLink, pickNode } from "./pick";
-import { useMediaQuery } from "./viewport";
+import { capDevicePixelRatio, useMediaQuery } from "./viewport";
+
+// Both graph canvases follow the page's pixel ratio; 3x phones get 2x, a third of the pixels fewer
+// per axis and less than half the memory.
+capDevicePixelRatio(2);
 
 type Pt = { x: number; y: number };
 type LinkDatum = GraphEdge & { source: GraphNode & Pt; target: GraphNode & Pt };
