@@ -9,6 +9,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "d3-force-3d": "^3.0.6",
     "react": "^19.1.1",
     "react-dom": "^19.1.1",
     "react-force-graph-2d": "^1.29.0"
