@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bloomOrigin, bloomPoint, chromeClearance, frameView, splitDock, type View } from "./camera";
+import { bloomOrigin, bloomPoint, chromeClearance, frameView, panelsBeside, splitDock, type View } from "./camera";
 
 type Pt = { x: number; y: number };
 
@@ -171,5 +171,22 @@ describe("splitDock", () => {
 
   it("has no dock to clear when nothing in it is drawn", () => {
     expect(splitDock([box(0, 0, 0, 0), null], desktop, true)).toEqual({ dock: null, leftPanels: [], rightPanels: [] });
+  });
+});
+
+describe("panelsBeside", () => {
+  it("sets tall dock panels beside the graph on desktop widths", () => {
+    expect(panelsBeside(desktop)).toBe(true);
+    expect(panelsBeside({ w: 1024, h: 1366 })).toBe(true);
+  });
+
+  it("sets them beside it on a landscape phone, where a band below would leave the graph no height", () => {
+    expect(panelsBeside({ w: 844, h: 390 })).toBe(true);
+    expect(panelsBeside({ w: 568, h: 320 })).toBe(true);
+  });
+
+  it("keeps them below it on portrait phones and tablets, where the graph has the width", () => {
+    expect(panelsBeside({ w: 390, h: 844 })).toBe(false);
+    expect(panelsBeside({ w: 900, h: 1200 })).toBe(false);
   });
 });
