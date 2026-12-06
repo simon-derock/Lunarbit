@@ -6,7 +6,7 @@
 - Active phase: Product hardening. The stellium formation-engine port into `/frontend` is complete (worker-settled layout with one shared physics definition, core-first bloom intro, chrome-aware camera framing, per-graph label work); Lunarbit's styles, themes, and the Cortex/Cerise default are unchanged. Every console control now rides in one small floating toolbar at the foot of the screen on desktop and phones, with a matching Ask pill; phones and tablets below 1024 px open sheets from it (see the 2026-12-06 decisions). Taps and clicks now pick from live positions, the page never scrolls or bounces, touch screens get no sticky hover, ambient motion stays on the compositor, reduced motion holds the graph still, and a failed load can be retried (see the 2026-12-07 decisions). The public site is ready to deploy: the private chat stays closed, Ask uses the reviewed showcase, pseudonyms are keyed, rate limits count visitors, and the site ships hardened headers without source maps (see `docs/DEPLOYMENT.md`, "Public site in five steps"). Next: the owner's accounts and choices for those steps, then the owner decisions under Blocked.
 - Current branch: `main`, pushed to `origin/main` (`https://github.com/simon-derock/Lunarbit.git`, public).
 - Workspace: a fresh clone made on 2026-10-06. The earlier checkout, its private `data/` corpus, and its processed archives no longer exist; Git history is complete.
-- Last verified commit: `085e5a9` (`test(frontend): give the node-tapping checks a fixed graph`).
+- Last verified commit: the wordmark work after `085e5a9` (header mark `f4cffd2`, reserve set `67a5c8a`, tap landing fix after it).
 - Last passing local checks (2026-12-07, Python 3.12.3, Node 22.18): `uv lock --check`, Ruff format/lint, strict MyPy across 46 modules, 404 Python tests with the CI flags, repository hygiene, 83 frontend Vitest tests, TypeScript/Vite production build, the private-key marker scan of `frontend/dist`, `npm audit` (none), `scripts/verify_frontend_browser.py --strict` against the local graph including the public Ask, inert graph text and canvas checks (run on the installed Chrome), `scripts/verify_public_release.py` against the local API, and `scripts/verify_site_exposure.py` against `dist` served with the `vercel.json` headers.
 - Live checks: Aura checks are not runnable (see Blocked). A local Neo4j restored from the export serves the public projection for browser checks (see Local graph).
 - Earlier sessions: the agent transcripts that produced commits up to `c1fe79f` (2026-10-06) were lost. The 2026-10-05 parallel security audits landed as `1787d7c`..`c1fe79f`; their full reports did not survive.
@@ -104,6 +104,14 @@ Copy the XML below as initialization context when handing Lunarbit to another co
 7. Complete the cloud release rehearsal (secrets, durable session volume, HTTPS/CORS, monitoring, backups, rollback) and publish, recording the image digest and schema/index versions.
 
 ## Decisions — append-only, newest first
+
+### 2026-12-07 — Letter the header with a pen-drawn royal wordmark, keep five in reserve
+
+- Decision: The owner called the old header lettering low tier and asked for a royal, handmade logo, with several versions shown, one used on the main page and the others in reserve. The header now carries Selene Chancery (`frontend/Wordmark.tsx`), written by a simulated broad-nib pen in a chancery italic: swash L with a crescent under-sweep, crescent i-dot, orbit t-bar; one 5.8 KB path in `currentColor`, read aloud as "Lunarbit". `frontend/brand/` keeps it and five reserve marks (Fell Royal, Royal Warrant, The Seal, Fraktur, Fell Italic) as SVGs that are never bundled; `scripts/brand/build_marks.py` rebuilds them all from the pen and from OFL faces (fonts in an ignored folder).
+- Rationale: Only a drawn mark is truly handmade; the pen keeps the identity original and the 17th-century faces fit the lunar-atlas theme. Paths in `currentColor` follow all themes, need no web font, and add 5.8 KB.
+- Alternatives rejected: Shipping a web font (weight, a font request, FOUT); Cinzel-style "royal" defaults; Uncial and Pinyon (Celtic fantasy; overlaps the Warrant); an `<img>` mark (cannot take the theme's ink).
+- Validation performed: The verifier's wordmark check (26-46 px, top-left, named "Lunarbit") on desktop and phones; the full browser verifier; screenshots on dark, phone and Ivory Ledger. Moving the header exposed taps picked at the release point; taps now pick where the finger landed.
+- Revisit trigger: The owner picks a reserve mark, or wants the favicon to match (the seal's centre suits it).
 
 ### 2026-12-07 — Close the private chat on the public site and harden it for deployment
 
