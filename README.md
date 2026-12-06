@@ -256,7 +256,7 @@ uv run python scripts/build_chunks.py --input data/processed
 
 The graph, economic-intelligence, embedding, and evaluation builders consume versioned private archives; use each script’s `--help` contract for the required roots before running them.
 
-Run the API and the graph console (the Vite dev server proxies `/api/*` to `127.0.0.1:8000` and reads `NEO4J_*` and `LUNARBIT_PRIVATE_API_TOKEN` from the ignored root `.env`):
+Run the API and the graph console (the Vite dev server proxies `/api/*` to `127.0.0.1:8000` and reads `NEO4J_*` and `LUNARBIT_PRIVATE_API_TOKEN` from the ignored root `.env`). The console's Ask uses the reviewed public showcase; run `VITE_LUNARBIT_PRIVATE_CHAT=enabled npm run dev` to ask the private chat locally. The dev server serves project files, so never expose it beyond your machine; [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) covers the public site.
 
 ```bash
 uv run python scripts/serve_api.py          # private + public routes

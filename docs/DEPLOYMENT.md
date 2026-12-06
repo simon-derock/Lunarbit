@@ -4,6 +4,51 @@ This runbook deploys the browser projection and the authenticated GraphRAG API
 without placing private documents, provider credentials, or Neo4j credentials in
 the repository.
 
+## Public site in five steps
+
+The public site is the console on Vercel plus the public-only API container. It never carries the
+private chat: visitors' questions go to the reviewed showcase.
+
+1. **Graph.** Restore the export into a Neo4j instance (`database/SCHEMA_AND_RESTORE.md`) and
+   create a read-only user for the public API. AuraDB Free pauses idle instances, so a site that
+   must stay up needs a paid tier or a self-hosted database.
+2. **API.** Run `Dockerfile.public` on a container host (see
+   [`deploy-public-api.md`](deploy-public-api.md)) with:
+
+   ```text
+   NEO4J_URI=neo4j+s://<host>            NEO4J_DATABASE=neo4j
+   NEO4J_USERNAME=<read-only user>       NEO4J_PASSWORD=<password>
+   LUNARBIT_PUBLIC_ALLOWED_ORIGINS=https://<site>
+   LUNARBIT_PROXY_SECRET=<32+ random characters, the same value as on Vercel>
+   LUNARBIT_PUBLIC_ALIAS_KEY=<32+ random characters, kept for the life of the site>
+   ```
+
+3. **Site.** Import the repository into Vercel with the root directory `frontend`;
+   `frontend/vercel.json` sets the framework, `npm ci`, the build and `dist`, and `package.json`
+   pins Node 22. Set two server environment variables, and nothing else:
+
+   ```text
+   LUNARBIT_API_URL=https://<api-host>
+   LUNARBIT_PROXY_SECRET=<the same value as on the API>
+   ```
+
+   Do not set `LUNARBIT_PRIVATE_API_TOKEN`, `LUNARBIT_PRIVATE_PROXY` or
+   `VITE_LUNARBIT_PRIVATE_CHAT` on the public site.
+4. **Domain.** Add the site's domain to the Vercel project. At whoever serves the parent domain's
+   DNS, create the CNAME record Vercel shows for that name; Vercel then issues the certificate.
+5. **Checks.** Against the live site and API:
+
+   ```bash
+   uv run python scripts/verify_site_exposure.py --url https://<site>
+   uv run python scripts/verify_public_release.py --api-url https://<api-host> --origin https://<site>
+   uv run --with playwright==1.63.0 python scripts/verify_frontend_browser.py --strict --url https://<site>/
+   ```
+
+   Then replace the GitHub `production` environment secrets with the restored graph's, so Live Aura
+   Smoke runs green again.
+
+Generate each secret with `python -c "import secrets; print(secrets.token_urlsafe(48))"`.
+
 ## Services
 
 - **Neo4j AuraDB** is the canonical graph store. Use an encrypted `neo4j+s://`
@@ -46,21 +91,32 @@ and must not be exposed through a browser bundle.
 
 ## Frontend routing
 
-The repository includes Vercel serverless proxies for `/api/private/*`,
-`/api/public/*`, and `/api/query/*`. Configure their server environment with
-`LUNARBIT_API_URL`; the private proxy additionally requires
-`LUNARBIT_PRIVATE_API_TOKEN` and keeps that bearer token server-side while
-streaming chat responses through to FastAPI. The public/query proxies never
-forward credentials. A different host must provide equivalent same-origin
-routes. Never put `LUNARBIT_PRIVATE_API_TOKEN` or provider keys in a
-`VITE_*` variable: Vite embeds those values into JavaScript sent to every
-visitor. Set `VITE_LUNARBIT_API_URL` only for the browser-safe public API origin.
-`frontend/vercel.json` applies a restrictive CSP and standard browser security
-headers; keep those headers enabled in any equivalent static-host configuration.
+The repository includes Vercel serverless proxies for `/api/public/*`, `/api/query/*` and
+`/api/private/*`. All of them read `LUNARBIT_API_URL`, forward only allowlisted routes, decode each
+path segment once and refuse escapes, and drop query strings. With `LUNARBIT_PROXY_SECRET` set they
+name the visitor to the API (from the address the edge reports) and sign the claim, so the API's
+rate limits count visitors rather than the proxy; the API must share the same secret.
+
+The private proxy answers 404 unless `LUNARBIT_PRIVATE_PROXY=enabled`. Only a private,
+access-controlled deployment (for example behind Vercel Deployment Protection) sets it, together
+with `LUNARBIT_PRIVATE_API_TOKEN` and a build with `VITE_LUNARBIT_PRIVATE_CHAT=enabled`; it then
+forwards only `chat/stream`, `chat/<session>/history` and `chat/<session>/review/resume`, with the
+bearer token kept server-side. Without that build flag the console's Ask uses the public
+showcase route and never calls a private route.
+
+A different host must provide equivalent same-origin routes. Never put
+`LUNARBIT_PRIVATE_API_TOKEN`, `LUNARBIT_PROXY_SECRET` or provider keys in a `VITE_*` variable:
+Vite embeds those values into JavaScript sent to every visitor. `frontend/vercel.json` applies the
+CSP (`connect-src 'self'`), HSTS, COOP/CORP and the other browser headers, and caches fingerprinted
+assets for a year; keep them in any equivalent static-host configuration. Setting
+`VITE_LUNARBIT_API_URL` points the browser at a separate API origin, which must then be added to
+`connect-src`. The build publishes no source maps.
 
 ## Release checks
 
 1. Run the repository CI workflow and container smoke jobs.
+1. Run `scripts/verify_site_exposure.py --url <site>` against the live site: no repository,
+   environment or Git files, no source maps, closed private routes, no traversal, headers present.
 2. Run `scripts/verify_deployment_config.py` against the production secret set.
 3. Run `scripts/verify_public_release.py --api-url <api-origin> --origin <frontend-origin>`.
 4. Confirm `/health`, `/ready`, `/v1/public/snapshot`, and a browser-origin CORS

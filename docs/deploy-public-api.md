@@ -36,6 +36,12 @@ an unprivileged container user.
 
 - Set `LUNARBIT_PUBLIC_ALLOWED_ORIGINS` to explicit HTTPS origins. Wildcards are
   rejected at startup.
+- Set `LUNARBIT_PROXY_SECRET` to the value the site's proxies use. Requests that carry it are
+  rate-limited by the visitor address the proxy names; others by their connecting address. Without
+  it every proxied visitor shares the proxy's single allowance.
+- Set `LUNARBIT_PUBLIC_ALIAS_KEY` (32 or more random characters) and keep it. It keys the
+  delivery-participant pseudonyms; without it each process draws its own key, so pseudonyms change
+  on every restart and differ between replicas.
 - Do not set `COHERE_API_KEY` or `LUNARBIT_PRIVATE_API_TOKEN` on this service.
   The public launcher neither needs nor mounts the private runtime.
 - Grant the Aura account read access only. The navigation and merchant
@@ -45,7 +51,7 @@ an unprivileged container user.
 - Configure the frontend build with
   `VITE_LUNARBIT_API_URL=https://your-public-api.example`.
 - The API applies process-local limits of 60 public requests/minute and 30
-  private requests/minute per client address. A rejected request returns `429`
+  private requests/minute per client address (the proxy-named visitor when signed). A rejected request returns `429`
   with `Retry-After`; use a shared edge limiter when running multiple replicas.
 - API responses are not cacheable and include `nosniff`, `no-referrer`, and a
   restrictive `Permissions-Policy` header.
