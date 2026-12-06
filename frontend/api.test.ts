@@ -75,6 +75,21 @@ describe("public snapshot adapter", () => {
     }
   });
 
+  it("does not retry a request the server refused outright", async () => {
+    vi.stubGlobal("window", { setTimeout });
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response("public merchant was not found", { status: 404 }));
+
+    try {
+      await expect(fetchPublicMerchantNeighborhood("pub:node:abcdefghijab")).rejects.toThrow("404");
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    } finally {
+      fetchMock.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("fetches a merchant neighborhood through the public alias route", async () => {
     const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
       new Response(JSON.stringify({ ...payload, mode: "neo4j_merchant_neighborhood" }), {

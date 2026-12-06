@@ -4,13 +4,20 @@ The verifier is intentionally opt-in: CI can run it in an environment with
 Playwright and a live API, while ordinary Python contract jobs do not need a
 browser binary.  It checks the user-visible graph shell, the floating
 toolbar on desktop and phones, menu containment, the compact (phone and
-tablet) chrome and its sheets, and (optionally) the streamed Ask path.
+tablet) chrome and its sheets, a still document, touch-safe chrome, ambient
+motion that never repaints the screen, taps and clicks that land on the node
+drawn under them, a failed load that can be retried, and (optionally) the
+streamed Ask path.
 """
 
 from __future__ import annotations
 
 import argparse
+import math
+import re
 import sys
+import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -321,6 +328,261 @@ def _check_viewport_matrix(page: Any, config: BrowserConfig) -> None:
         _assert(dimensions["canvas"] > 0, f"{name} viewport did not mount the graph canvas")
 
 
+# The document itself never moves: only the graph pans and zooms. Read on html and body.
+_STILL = """() => ['html', 'body'].map((tag) => {
+  const style = getComputedStyle(document.querySelector(tag));
+  return { tag, overflow: style.overflow, overscroll: style.overscrollBehaviorY };
+})"""
+
+# Ambient animations loop forever; any that change more than transform and opacity repaint the
+# screen on every frame for as long as the page is open.
+_REPAINTING_ANIMATIONS = """() => {
+  const composited = new Set([
+    'offset', 'computedOffset', 'easing', 'composite',
+    'transform', 'opacity', 'translate', 'scale', 'rotate',
+  ]);
+  return document.getAnimations()
+    .filter((animation) => animation.effect.getTiming().iterations === Infinity)
+    .flatMap((animation) => animation.effect.getKeyframes().flatMap((frame) => Object.keys(frame)))
+    .filter((property) => !composited.has(property));
+}"""
+
+# A node's details: the inspector plate on desktop, the node sheet on a phone.
+_NODE_TAG = re.compile(r"^node ·", re.IGNORECASE)
+
+
+def _node_panel(page: Any, compact: bool) -> Any:
+    if compact:
+        return page.locator('[data-sheet="node"]')
+    return page.locator(".plate").filter(has=page.locator("span.tag", has_text=_NODE_TAG))
+
+
+def _selection(page: Any, compact: bool) -> tuple[str, str] | None:
+    """The selected node's type and label, read from the panel that shows it."""
+    panel = _node_panel(page, compact)
+    if panel.count() != 1:
+        return None
+    kind = panel.locator("span.tag").first.inner_text().split("·", 1)[-1].strip()
+    return kind, panel.locator(".serif").first.inner_text().strip()
+
+
+def _clear_selection(page: Any, compact: bool) -> None:
+    panel = _node_panel(page, compact)
+    if panel.count():
+        if compact:
+            panel.locator(".sheet-close").click()
+        else:
+            panel.get_by_role("button", name="close").click()
+    # the camera glides over the freed space and the library's hit map catches up
+    page.wait_for_timeout(1_600)
+
+
+def _find_node(
+    page: Any, press: Callable[[float, float], None], compact: bool
+) -> tuple[float, float, str]:
+    """Press at rest, spiralling out from the middle of the stage, until a node answers.
+
+    Merchants are passed over: a merchant swaps the graph for its own neighbourhood.
+    """
+    width, height = page.viewport_size["width"], page.viewport_size["height"]
+    centre = (width / 2, height * (0.42 if compact else 0.5))
+    for ring in range(14):
+        steps = max(1, ring * 6)
+        for step in range(steps):
+            angle = 2 * math.pi * step / steps
+            x = centre[0] + ring * 16 * math.cos(angle)
+            y = centre[1] + ring * 16 * math.sin(angle)
+            if not (12 <= x <= width - 12 and 90 <= y <= height - 180):
+                continue
+            press(x, y)
+            page.wait_for_timeout(150)
+            picked = _selection(page, compact)
+            if picked is None:
+                continue
+            kind, label = picked
+            if kind.lower() != "merchant":
+                return x, y, label
+            overview = page.get_by_role("button", name="overview")
+            if overview.count():
+                overview.first.click()
+                page.wait_for_timeout(3_000)
+            _clear_selection(page, compact)
+    raise AssertionError("no node answered a press at rest near the middle of the stage")
+
+
+def _pan(page: Any, dx: float, dy: float) -> None:
+    """Drag the camera from an empty spot left of the stage."""
+    x0, y0 = 120, 180
+    page.mouse.move(x0, y0)
+    page.mouse.down()
+    for step in range(1, 13):
+        page.mouse.move(x0 + dx * step / 12, y0 + dy * step / 12)
+        page.wait_for_timeout(16)
+    page.mouse.up()
+
+
+def _check_still_document(page: Any) -> None:
+    """Nothing but the graph moves: the page never scrolls, bounces or pulls to refresh."""
+    for width, height in ((390, 844), (900, 1200), (1440, 900)):
+        _open_at(page, width, height)
+        loose = [
+            item
+            for item in page.evaluate(_STILL)
+            if item["overflow"] != "hidden" or item["overscroll"] != "none"
+        ]
+        _assert(not loose, f"{width}x{height}: the document can scroll or bounce: {loose}")
+
+
+def _check_ambient_motion(page: Any) -> None:
+    """Every theme's ambient motion runs on the compositor; none repaints the screen."""
+    _open_at(page, 1440, 900)
+    _tool(page, "theme").click()
+    options = page.locator("[data-menu]").get_by_role("menuitemradio")
+    repainting: dict[str, list[str]] = {}
+    for index in range(options.count()):
+        option = options.nth(index)
+        option.click()
+        page.wait_for_timeout(60)
+        found = sorted(set(page.evaluate(_REPAINTING_ANIMATIONS)))
+        if found:
+            repainting[option.locator(".menu-option-name").inner_text()] = found
+    page.keyboard.press("Escape")
+    _assert(not repainting, f"theme animations repaint the screen every frame: {repainting}")
+
+
+def _check_click_after_pan(page: Any) -> None:
+    """A click straight after a pan selects the node drawn under the pointer."""
+    _open_at(page, 1440, 900)
+    page.wait_for_timeout(2_500)
+    x, y, label = _find_node(page, lambda px, py: page.mouse.click(px, py), compact=False)
+    _clear_selection(page, compact=False)
+    for dx, dy in ((70, 45), (-70, -45)):
+        _pan(page, dx, dy)
+        x, y = x + dx, y + dy
+        page.mouse.click(x, y)
+        page.wait_for_timeout(150)
+        picked = _selection(page, compact=False)
+        _assert(
+            picked is not None and picked[1] == label,
+            f"a click right after a pan picked {picked} instead of {label!r}",
+        )
+        _clear_selection(page, compact=False)
+
+
+def _check_shaky_tap(browser: Any, url: str) -> None:
+    """A finger that drifts a few pixels while it taps still selects the node."""
+    context = browser.new_context(
+        viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True
+    )
+    try:
+        page = context.new_page()
+        page.goto(url, wait_until="domcontentloaded")
+        _wait_for_graph(page)
+        page.wait_for_timeout(2_500)
+        cdp = context.new_cdp_session(page)
+
+        def tap(x: float, y: float, drift: float = 0.0) -> None:
+            touch = "Input.dispatchTouchEvent"
+            cdp.send(touch, {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]})
+            for share in (0.5, 1.0) if drift else ():
+                point = {"x": x + drift * share, "y": y + drift * share}
+                cdp.send(touch, {"type": "touchMove", "touchPoints": [point]})
+            cdp.send(touch, {"type": "touchEnd", "touchPoints": []})
+
+        x, y, label = _find_node(page, tap, compact=True)
+        _clear_selection(page, compact=True)
+        tap(x, y, drift=4)
+        page.wait_for_timeout(300)
+        picked = _selection(page, compact=True)
+        _assert(
+            picked is not None and picked[1] == label,
+            f"a tap that drifted 4 px picked {picked} instead of {label!r}",
+        )
+    finally:
+        context.close()
+
+
+def _check_touch_chrome(browser: Any, url: str) -> None:
+    """Touch screens get no sticky hover, and an Ask input that iOS does not zoom into."""
+    context = browser.new_context(
+        viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True
+    )
+    try:
+        page = context.new_page()
+        page.goto(url, wait_until="domcontentloaded")
+        _wait_for_graph(page)
+        style, view = _tool(page, "style"), _tool(page, "view")
+        style.tap()
+        page.locator("[data-sheet]").wait_for(state="visible", timeout=2_000)
+        style.tap()
+        page.locator("[data-sheet]").wait_for(state="hidden", timeout=2_000)
+        page.wait_for_timeout(300)  # colour transitions end
+        lit, rest = (tool.evaluate("(el) => getComputedStyle(el).color") for tool in (style, view))
+        _assert(lit == rest, f"a tapped tool stays lit after its sheet closes: {lit} vs {rest}")
+    finally:
+        context.close()
+    # a tablet held sideways gets the desktop console on a touch screen
+    context = browser.new_context(
+        viewport={"width": 1180, "height": 820}, is_mobile=True, has_touch=True
+    )
+    try:
+        page = context.new_page()
+        page.goto(url, wait_until="domcontentloaded")
+        _wait_for_graph(page)
+        found = page.evaluate(_COMPACT_CHROME)
+        _assert(
+            found["inputFont"] >= 16,
+            f"tablet: Ask input at {found['inputFont']} px makes iOS zoom on focus",
+        )
+    finally:
+        context.close()
+
+
+def _check_failure_state(browser: Any, url: str) -> None:
+    """A failed load says what happened, offers another try, and never hides a cached graph."""
+    context = browser.new_context(viewport={"width": 1440, "height": 900})
+    state = {"failing": True, "refusals": 0}
+
+    def answer(route: Any) -> None:
+        if state["failing"]:
+            state["refusals"] += 1
+            route.fulfill(status=503, body="unavailable")
+        else:
+            route.continue_()
+
+    try:
+        page = context.new_page()
+        page.route("**/snapshot", answer)
+        page.goto(url, wait_until="domcontentloaded")
+        notice = page.get_by_text("live graph unavailable", exact=False)
+        notice.wait_for(state="visible", timeout=15_000)
+        _assert(
+            "fastapi" not in page.inner_text("main").lower(),
+            "the failure state tells visitors to start a server",
+        )
+        retry = page.get_by_role("button", name="Try again")
+        _assert(retry.count() == 1, "the failure state offers no way to try again")
+        state["failing"] = False
+        with page.expect_response(
+            lambda response: response.url.endswith("/snapshot") and response.status == 200,
+            timeout=15_000,
+        ):
+            retry.click()
+        notice.wait_for(state="hidden", timeout=5_000)
+
+        # the next load in this tab shows the last verified projection while it asks again
+        state.update(failing=True, refusals=0)
+        page.reload(wait_until="domcontentloaded")
+        deadline = time.monotonic() + 15
+        while state["refusals"] < 3 and time.monotonic() < deadline:
+            page.wait_for_timeout(100)
+        page.wait_for_timeout(400)
+        _assert(state["refusals"] >= 3, "the refresh was not retried before giving up")
+        _assert(notice.count() == 0, "a failed refresh covers the cached graph")
+    finally:
+        context.close()
+
+
 def _check_streamed_chat(page: Any, question: str) -> None:
     ask = page.get_by_label("Ask Lunarbit")
     ask.fill(question)
@@ -359,6 +621,12 @@ def run(config: BrowserConfig) -> int:
                 _check_compact_sheets(page, "phone-landscape", 844, 390)
                 _check_compact_sheets(page, "tablet", 900, 1200)
                 _check_viewport_matrix(page, config)
+                _check_still_document(page)
+                _check_ambient_motion(page)
+                _check_click_after_pan(page)
+                _check_shaky_tap(browser, config.url)
+                _check_touch_chrome(browser, config.url)
+                _check_failure_state(browser, config.url)
                 if config.chat_question:
                     _check_streamed_chat(page, config.chat_question)
             finally:
@@ -370,7 +638,11 @@ def run(config: BrowserConfig) -> int:
         for error in errors:
             print(f"FAIL: {error}", file=sys.stderr)
         return 1
-    print("PASS: graph shell, floating toolbar, menu containment, compact chrome and sheets")
+    print(
+        "PASS: graph shell, floating toolbar, menu containment, compact chrome and sheets, "
+        "still document, touch-safe chrome, composited motion, taps after pans and shaky taps, "
+        "retry after a failed load"
+    )
     if config.chat_question:
         print("PASS: streamed Ask answer contract")
     return 0
