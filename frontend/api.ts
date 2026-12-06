@@ -168,6 +168,36 @@ export async function fetchPublicSnapshot(signal?: AbortSignal): Promise<PublicS
   return (await response.json()) as PublicSnapshotPayload;
 }
 
+export interface PublicShowcaseAnswerPayload {
+  status: "verified" | "abstained";
+  answer: {
+    status: string;
+    direct_answer: string;
+    calculation: string;
+    confidence_scope: string;
+    graph_path: string[];
+    evidence: { id: string; title: string; authority: string; truth_scope: string; disclosure: string }[];
+    limitations: string[];
+  } | null;
+  limitations: string[];
+}
+
+/**
+ * Ask the reviewed public showcase. It answers its reviewed synthetic scenarios and abstains on
+ * anything else, without touching private retrieval: the public site's Ask never reaches the
+ * private chat.
+ */
+export async function fetchShowcaseAnswer(question: string, signal?: AbortSignal): Promise<PublicShowcaseAnswerPayload> {
+  const response = await fetchWithRetry(publicApiUrl("/showcase-answer"), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ question }),
+    signal,
+  });
+  if (!response.ok) throw new Error(`showcase request failed: ${response.status}`);
+  return (await response.json()) as PublicShowcaseAnswerPayload;
+}
+
 /**
  * Fetch the reviewed public neighborhood for one canonical merchant alias.
  *

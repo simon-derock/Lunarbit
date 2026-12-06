@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { GraphSurface } from "./GraphSurface";
 import { chromeClearance, panelsBeside, splitDock, type Box, type Clearance } from "./camera";
-import { fetchPublicMerchantNeighborhood, fetchPublicSnapshot, fetchSessionHistory, mapPublicSnapshot, resumeReviewedChat, streamPrivateChat, type ChatStreamResult, type SessionHistory } from "./api";
+import { fetchPublicMerchantNeighborhood, fetchPublicSnapshot, fetchSessionHistory, fetchShowcaseAnswer, mapPublicSnapshot, resumeReviewedChat, streamPrivateChat, type ChatStreamResult, type PublicShowcaseAnswerPayload, type SessionHistory } from "./api";
 import {
   GRAPH_PROFILES,
   SORTS,
@@ -25,6 +25,9 @@ const EMPTY_SNAPSHOT: Snapshot = {
 
 const SNAPSHOT_CACHE_KEY = "lunarbit.public.snapshot.v1";
 const LUNARBIT_PRODUCT_URL = "https://github.com/simon-derock/Lunarbit";
+// Private chat answers from personal records; only a private, access-controlled build turns it on.
+// Everywhere else Ask goes to the reviewed public showcase.
+const PRIVATE_CHAT = import.meta.env.VITE_LUNARBIT_PRIVATE_CHAT === "enabled";
 // Tailwind's lg: the desktop console with its side plates. Below it the compact console takes over.
 const DESKTOP_QUERY = "(min-width: 1024px)";
 
@@ -162,6 +165,7 @@ export function Console() {
   const [attempt, setAttempt] = useState(0);
   const [queryState, setQueryState] = useState<string | null>(null);
   const [chatResult, setChatResult] = useState<ChatStreamResult | null>(null);
+  const [showcase, setShowcase] = useState<PublicShowcaseAnswerPayload | null>(null);
   const [chatBusy, setChatBusy] = useState(false);
   const [reviewBusy, setReviewBusy] = useState(false);
   const [streamCitations, setStreamCitations] = useState<ChatStreamResult["answer"]["citations"]>([]);
@@ -188,6 +192,24 @@ export function Console() {
     chatAbort.current?.abort();
     const controller = new AbortController();
     chatAbort.current = controller;
+    if (!PRIVATE_CHAT) {
+      setShowcase(null);
+      setQueryState("thinking");
+      fetchShowcaseAnswer(question, controller.signal)
+        .then((result) => {
+          setShowcase(result);
+          setQueryState(result.status);
+        })
+        .catch((error) => {
+          if (error instanceof DOMException && error.name === "AbortError") return;
+          setQueryState("answer unavailable");
+        })
+        .finally(() => {
+          if (chatAbort.current === controller) chatAbort.current = null;
+          setChatBusy(false);
+        });
+      return;
+    }
     setChatResult(null);
     setStreamCitations([]);
     setGraphFocusIds([]);
@@ -295,13 +317,13 @@ export function Console() {
     }
     return () => watch.disconnect();
     // conditional overlays mount with these; the observer follows size changes in between
-  }, [compact, selected, selectedEdge, tool, plates, merchantSnapshot, merchantLoading, merchantError, apiState, chatResult]);
+  }, [compact, selected, selectedEdge, tool, plates, merchantSnapshot, merchantLoading, merchantError, apiState, chatResult, showcase]);
 
   const theme = THEMES.find((t) => t.id === themeId)!;
   const profile = GRAPH_PROFILES.find((p) => p.id === profileId)!;
   const viz = VIZ_PROFILES.find((v) => v.id === vizId)!;
   useEffect(() => {
-    if (!chatSessionId) return;
+    if (!PRIVATE_CHAT || !chatSessionId) return;
     fetchSessionHistory(chatSessionId).then(setSessionHistory).catch(() => setSessionHistory(null));
   }, [chatSessionId]);
   useEffect(() => {
@@ -547,6 +569,28 @@ export function Console() {
     </section>
   );
 
+  // the public answer: a reviewed synthetic scenario, or an abstention that says what Ask can answer
+  const showcaseCard = showcase && (
+    <section className="ask-answer pointer-events-auto" aria-live="polite">
+      <div className="tag">{showcase.answer ? "verified · reviewed showcase" : "abstained · reviewed questions only"}</div>
+      <p className="ask-answer-text">
+        {showcase.answer?.direct_answer ?? "Lunarbit abstained: this public console answers only its reviewed showcase questions."}
+      </p>
+      {showcase.answer ? (
+        <p className="ask-calculation">{showcase.answer.calculation}</p>
+      ) : (
+        <p className="ask-calculation">Try “did discounts offset delivery fees?” or “how did meal prices change over time?”</p>
+      )}
+      {/* a verified answer carries the reminder that its data is synthetic */}
+      {showcase.answer && showcase.limitations[0] && <div className="ask-meta">{showcase.limitations[0]}</div>}
+      {showcase.answer && showcase.answer.evidence.length > 0 && (
+        <div className="ask-citations" aria-label="Evidence">
+          {showcase.answer.evidence.slice(0, 4).map((card) => <span key={card.id}>{card.title}</span>)}
+        </div>
+      )}
+    </section>
+  );
+
   const lookOptions: Record<LookTool, Option[]> = {
     view: GRAPH_PROFILES.map((p) => ({ id: p.id, name: p.name, hint: p.scope })),
     style: VIZ_PROFILES.map((v) => ({ id: v.id, name: v.name, hint: v.hint })),
@@ -723,7 +767,11 @@ export function Console() {
           submitAsk();
         }}
         aria-label="Ask Lunarbit"
-        placeholder={compact ? "reconcile fees for ORD-4821" : "reconcile delivery fees for ORD-4821"}
+        placeholder={
+          PRIVATE_CHAT
+            ? compact ? "reconcile fees for ORD-4821" : "reconcile delivery fees for ORD-4821"
+            : compact ? "did discounts offset fees?" : "did discounts offset delivery fees?"
+        }
       />
       {queryState && <span className="ask-status">{queryState}</span>}
       <button type="button" onClick={submitAsk} aria-label="Submit question" className="ask-send" disabled={!ask.trim() || chatBusy}>
@@ -888,7 +936,7 @@ export function Console() {
             <div className="sheet-body no-scrollbar">{shown.body}</div>
           </section>
         )}
-        {answerCard}
+        {PRIVATE_CHAT ? answerCard : showcaseCard}
         <div className="dock-bar">
           {toolbar}
           {askPill}
