@@ -3,11 +3,11 @@
 ## Session handoff
 
 - Last updated: 2026-12-06
-- Active phase: Product hardening. Current slice: port the stellium graph formation engine into `/frontend` (worker-settled layout with one shared physics definition, core-first bloom intro, panel-aware camera framing, per-graph label neighbours) while keeping Lunarbit's styles, themes, and the Cortex/Cerise default unchanged.
+- Active phase: Product hardening. The stellium formation-engine port into `/frontend` is complete (worker-settled layout with one shared physics definition, core-first bloom intro, chrome-aware camera framing, per-graph label work); Lunarbit's styles, themes, and the Cortex/Cerise default are unchanged. Next: the graph restore target and the owner decisions under Blocked.
 - Current branch: `main`, pushed to `origin/main` (`https://github.com/simon-derock/Lunarbit.git`, public).
 - Workspace: a fresh clone made on 2026-10-06. The earlier checkout, its private `data/` corpus, and its processed archives no longer exist; Git history is complete.
-- Last verified implementation commit: `8de8e7e` (`feat(frontend): settle formations in a worker and bloom them in from the core`).
-- Last passing local checks (2026-12-06, Python 3.12.3, Node 22.18): `uv lock --check`, Ruff format/lint, strict MyPy across 45 modules, 394 Python tests with the CI flags, repository hygiene, 41 frontend Vitest tests, TypeScript/Vite production build, and the private-key marker scan of `frontend/dist`.
+- Last verified implementation commit: `6fbd4fe` (`perf(frontend): build label neighbours once per graph and measure each label once`).
+- Last passing local checks (2026-12-06, Python 3.12.3, Node 22.18): `uv lock --check`, Ruff format/lint, strict MyPy across 45 modules, 394 Python tests with the CI flags, repository hygiene, 55 frontend Vitest tests, TypeScript/Vite production build, the private-key marker scan of `frontend/dist`, and `scripts/verify_frontend_browser.py --strict` against the local graph (run on the installed Chrome).
 - Live checks: Aura checks are not runnable (see Blocked). A local Neo4j restored from the export serves the public projection for browser checks (see Local graph).
 - Earlier sessions: the agent transcripts that produced commits up to `c1fe79f` (2026-10-06) were lost. The 2026-10-05 parallel security audits landed as `1787d7c`..`c1fe79f`; their full reports did not survive.
 
@@ -22,7 +22,7 @@
   - Frontend: `/frontend` React 19/Vite 7 graph console with same-origin proxies and a CSP; 19 visual styles, 5 formations, and the curated themes.
   - Release automation: CI (Python contracts, frontend build, public container boundary with a Playwright responsive smoke against a synthetic graph), CodeQL, dependency review, immutable action pins, and strict checkpoint deserialization.
   - Owner-approved Aura correction (2026-10-05): 70 misassigned direct `ORDERED_FROM` links replaced from a reviewed plan, with a private backup; governed merchant ranking covers 421 orders across 108 restaurants.
-- In progress: the formation-engine port named under Active phase. Landed: one physics definition shared by the live graph and a layout worker (`forces.ts`, `layout.ts`, `layout.worker.ts`), a core-first bloom intro, and one-shot camera framing (`camera.ts`). Remaining: frame the graph clear of the findings plate, metrics ledger, header and dock; build label neighbours once per graph and cache label widths.
+- In progress: nothing mid-flight. The formation-engine port landed as `309357d`..`6fbd4fe` (see the 2026-12-06 decisions); a duplicate `ORDERED_FROM` filter row found while checking it was fixed in `0b99af4`.
 - Local graph (2026-12-06): container `lunarbit-restore-neo4j` (digest-pinned `neo4j:5.26-community` as in CI, bound to 127.0.0.1:7474/7687) on the new volume `lunarbit_restore_neo4j_data`, restored from `database/data/` with the runbook's schema, node and relationship steps: exactly 54,094 nodes and 86,172 relationships. The Cohere vectors were not loaded. Its password is a throwaway kept outside the repository; recreate the container from the export if it is lost. The older volume `lunarbit_neo4j_data` (2026-08-11) is untouched. The public projection through the Vite proxy returns 344 nodes and 83 edges.
 - Blocked:
   - The Aura instance and its credentials were lost in October 2026. On 2026-10-08 the full graph was exported into the private, ignored `database/` folder (54,094 nodes, 86,172 relationships, 24,675 Cohere 1536-d vectors, and the schema; duplicate in `recover/`). `database/SCHEMA_AND_RESTORE.md` is the restore runbook. Until a new instance is restored and the `production` environment secrets are replaced, Live Aura Smoke fails on every push that touches its watched paths (`src/**`, `pyproject.toml`, `uv.lock`, the API image).
@@ -74,7 +74,7 @@ Copy the XML below as initialization context when handing Lunarbit to another co
   <verification>
     <toolchain>Python 3.12 (uv sync --locked --python 3.12 --extra dev --extra api --extra graph --extra agent); Node 22 for /frontend (the system Node 18 is too old for Vite 7 and Vitest 4).</toolchain>
     <commands>uv lock --check; .venv/bin/ruff format --check src scripts tests; .venv/bin/ruff check src scripts tests; .venv/bin/mypy --strict --no-incremental src; PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 LANGGRAPH_STRICT_MSGPACK=true .venv/bin/pytest -p pytest_timeout -q -x --timeout=60; .venv/bin/python scripts/verify_repository_hygiene.py; cd frontend &amp;&amp; npm test -- --run &amp;&amp; npm run build</commands>
-    <expected>All gates clean: 394 Python tests and 20 frontend tests passing, and a successful TypeScript/Vite production build.</expected>
+    <expected>All gates clean: 394 Python tests and 55 frontend tests passing, and a successful TypeScript/Vite production build.</expected>
     <review>Run git diff --check, inspect the staged diff, and confirm no private paths or credentials before every commit.</review>
   </verification>
   <git>
@@ -89,22 +89,30 @@ Copy the XML below as initialization context when handing Lunarbit to another co
     <on_start>Inspect status, recent log, MEMORY.md, PLAN.md, and this handoff. Restore the graph from the export rather than restarting extraction or LLM calls.</on_start>
     <on_failure>Capture the exact command/error, preserve artifacts, isolate the smallest failing test, and update MEMORY.md with the decision and next safe action. Ask the user before frontend visual changes, new providers, deployment, destructive cleanup, or scope expansion.</on_failure>
   </recovery>
-  <next>Finish the formation-engine port, restore the graph export into a new instance and re-verify live invariants, resolve the samples/ and multi-key runner boundary violation, triage open Dependabot PRs, then complete deployment and deployed-browser E2E. Keep this XML synchronized whenever architecture, commands, metrics, or Git policy changes.</next>
+  <next>Restore the graph export into a new instance and re-verify live invariants, resolve the samples/ and multi-key runner boundary violation, triage open Dependabot PRs, then complete deployment and deployed-browser E2E. Keep this XML synchronized whenever architecture, commands, metrics, or Git policy changes.</next>
 </lunarbit_handoff>
 ```
 
 ## Next actions — ordered
 
-1. Finish the formation-engine port: frame the graph clear of the findings plate, metrics ledger, header and dock (the wide brain and orbit formations currently run under the findings plate on desktop), then build label neighbours once per graph and cache label widths. Check each slice in Chrome against the local graph.
-2. Restore the graph export into a new Aura instance (the owner creates the instance and credentials; follow `database/SCHEMA_AND_RESTORE.md`), replace the `production` environment secrets, then rerun Live Aura Smoke and `scripts/audit_graph_integrity.py`.
-3. Resolve the tracked `samples/` and multi-key runner violation recorded under Blocked.
-4. Triage the 13 open Dependabot PRs. Five are already superseded on `main` (#1 `setup-uv` 7, #2 `actions/checkout` 7, #3 `build-push-action` 7, #4 LangGraph 1.x, #7 Vitest 4); #14 is a `react-force-graph-2d` patch; the rest widen ranges or are majors (#5 neo4j 6, #6 mypy 2, #8 Vite 8, #9 plugin-react 6, #10 TypeScript 7, #15 huggingface-hub 2, #16 Starlette 1.7).
-5. Complete a human-reviewed language-quality golden set and measure answer/citation/abstention regressions.
-6. Run a fresh security and privacy review before release; the 2026-10-05 audit reports did not survive.
-7. Run the browser verifier against the chosen deployment target, including SSE chat, citations, graph focus, reconnect, and mobile layout.
-8. Complete the cloud release rehearsal (secrets, durable session volume, HTTPS/CORS, monitoring, backups, rollback) and publish, recording the image digest and schema/index versions.
+1. Restore the graph export into a new Aura instance (the owner creates the instance and credentials; follow `database/SCHEMA_AND_RESTORE.md`), replace the `production` environment secrets, then rerun Live Aura Smoke and `scripts/audit_graph_integrity.py`.
+2. Resolve the tracked `samples/` and multi-key runner violation recorded under Blocked.
+3. Triage the 13 open Dependabot PRs. Five are already superseded on `main` (#1 `setup-uv` 7, #2 `actions/checkout` 7, #3 `build-push-action` 7, #4 LangGraph 1.x, #7 Vitest 4); #14 is a `react-force-graph-2d` patch; the rest widen ranges or are majors (#5 neo4j 6, #6 mypy 2, #8 Vite 8, #9 plugin-react 6, #10 TypeScript 7, #15 huggingface-hub 2, #16 Starlette 1.7).
+4. Complete a human-reviewed language-quality golden set and measure answer/citation/abstention regressions.
+5. Run a fresh security and privacy review before release; the 2026-10-05 audit reports did not survive.
+6. Run the browser verifier against the chosen deployment target, including SSE chat, citations, graph focus, reconnect, and mobile layout.
+7. Complete the cloud release rehearsal (secrets, durable session volume, HTTPS/CORS, monitoring, backups, rollback) and publish, recording the image digest and schema/index versions.
 
 ## Decisions — append-only, newest first
+
+### 2026-12-06 — Frame formations clear of the console chrome
+
+- Decision: `index.tsx` measures the header, the dock, the metrics ledger, the findings or inspector plate, and cards that drop in under the header, and passes the clearance to the graph. On wide screens (Tailwind `lg`), dock items taller than a control row (the open filter list, an answer card) count as side panels on their own side; on narrow screens the whole dock is a band below the graph. Opening or closing a panel glides the camera to the new stage unless the reader has taken it.
+- Rationale: The settled shapes ran under the findings plate on desktop. Stellium's band rule squashed the graph into a thin strip whenever the corner filter list opened on desktop, because Lunarbit's dock panels sit in corners rather than across the width.
+- Alternatives rejected: A fixed set of clearances per breakpoint (breaks when panels change size); a full-width band for every dock panel; a wider gap beside side plates, which the 0.94 fill already covers for node centres (long rim labels may still reach a plate edge).
+- Files/contracts affected: `frontend/camera.ts` (`chromeClearance`, `splitDock`), `frontend/index.tsx`, `frontend/camera.test.ts`.
+- Validation performed: 55 frontend tests; Chrome against the restored graph with the findings plate shown and hidden, the filter list open, and phone sizes; no console errors.
+- Revisit trigger: The console layout gains a full-width panel on wide screens, or readers report the glide when panels change as distracting.
 
 ### 2026-12-06 — Settle formations off the main thread with one physics definition
 
@@ -229,6 +237,7 @@ Settled decisions moved verbatim to [`docs/adr/decision-log.md`](docs/adr/decisi
 - Should reviewed public fixtures be synthetic, manually redacted, or a combination of both?
 - Should the local `stash@{0}` (the 2026-10-06 edit that deleted nine passing deployment-security test cases) be dropped? HEAD's 34 cases pass and remain authoritative.
 - Should the restored graph live in a new Aura instance, as the runbook assumes, or in a self-hosted Neo4j?
+- Should Lunarbit also adopt stellium's fixed-width menus or its Nova default style? Both change the visual identity and were deliberately left out of the engine port.
 
 ## Important commands
 
