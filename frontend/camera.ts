@@ -54,6 +54,14 @@ const DOCK_ROW = 120;
 const DOCK_GAP = 14;
 
 /**
+ * Whether tall dock panels sit beside the graph rather than below it: in the corners of a desktop
+ * screen, and on any landscape screen, where a band below would leave the graph no height.
+ */
+export function panelsBeside(size: { w: number; h: number }): boolean {
+  return size.w >= 1024 || size.w > size.h;
+}
+
+/**
  * Sort the dock's items into what lies below the graph and what lies beside it. On a wide screen
  * a tall dock panel sits in a corner, so it pushes the graph sideways rather than squashing it
  * into the band above; on a narrow screen the dock spans the width and all of it stays below.

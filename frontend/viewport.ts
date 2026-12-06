@@ -49,6 +49,24 @@ function readViewport(): ViewportState {
   };
 }
 
+/**
+ * Whether a media query matches, following changes. It reads the layout viewport as CSS does, so
+ * a pinch zoom never flips the layout the way the visual viewport's width would.
+ */
+export function useMediaQuery(query: string): boolean {
+  const [matches, setMatches] = useState(() => typeof window !== "undefined" && window.matchMedia(query).matches);
+
+  useEffect(() => {
+    const list = window.matchMedia(query);
+    const update = () => setMatches(list.matches);
+    update();
+    list.addEventListener("change", update);
+    return () => list.removeEventListener("change", update);
+  }, [query]);
+
+  return matches;
+}
+
 export function useViewportState(): ViewportState {
   const [state, setState] = useState(readViewport);
 

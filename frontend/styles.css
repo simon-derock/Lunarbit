@@ -105,7 +105,6 @@ html {
   .app-shell > header { padding-block-end: 0.5rem; }
   .app-shell > footer { padding-block-start: 0.5rem; }
 }
-.mobile-selection { display: none; }
 
 .menu-popover {
   background: var(--background);
@@ -192,84 +191,12 @@ html {
 
 @media (max-width: 800px) {
   body { font-size: 11px; overflow: hidden; }
-  .mobile-selection { display: block; }
 }
-@media (max-width: 560px) {
-  header {
-    padding-top: calc(10px + var(--safe-top)) !important;
-    padding-right: calc(10px + var(--safe-right)) !important;
-    padding-bottom: 10px !important;
-    padding-left: calc(10px + var(--safe-left)) !important;
-  }
-  header > div:first-child { width: 100%; }
-  header > div:last-child {
-    width: 100%;
-    max-width: none;
-    flex-wrap: nowrap;
-    justify-content: stretch;
-    gap: 4px;
-  }
-  header > div:last-child > * { min-width: 0; flex: 1 1 0; }
-  header .plate { min-width: 0; width: 100%; height: 40px; padding-inline: 7px; }
-  header .plate button { min-width: 0; }
-  header .plate .tag { flex: 0 0 auto; }
-  .header-controls .plate.absolute {
-    width: min(16rem, calc(100vw - 28px)) !important;
-    max-width: calc(100vw - 28px);
-  }
-  .menu-popover {
-    position: fixed !important;
-    top: auto;
-    right: auto;
-    left: auto;
-    height: auto !important;
-    width: min(12rem, calc(100vw - 24px)) !important;
-    max-width: calc(100vw - 24px);
-    max-height: min(36dvh, 18rem);
-    display: block !important;
-    overflow-y: auto !important;
-    background: color-mix(in oklab, var(--surface) 97%, var(--foreground));
-  }
-  .menu-popover-start, .menu-popover-end { left: auto; right: auto; }
-  .header-controls { gap: 4px !important; align-items: center; }
-  .header-controls > .relative > button,
-  .header-controls > .github-link { height: 44px !important; min-height: 44px !important; }
-  .menu-wheel-hint { display: none; }
-  .menu-popover > button { display: flex !important; width: 100%; min-height: 44px; height: auto !important; padding: 7px 8px; }
-  header .tag { letter-spacing: 0.12em; }
-  .github-link { width: 40px !important; max-width: 40px !important; flex: 0 0 40px !important; height: 40px; justify-content: center; padding: 0 !important; border: 0 !important; background: transparent !important; box-shadow: none !important; transform: translateY(-1px); }
-  .github-link span { display: none; }
-  header { z-index: 30; }
-  footer { z-index: 30; flex-direction: column; align-items: stretch; padding: 10px !important; padding-bottom: calc(14px + var(--safe-bottom)) !important; gap: 6px !important; }
-  footer > div:first-child { width: 100%; max-width: none; align-items: stretch; }
-  footer > div:first-child > div:first-child { width: 100%; }
-  footer .w-\[19rem\] { width: 100%; }
-  footer .w-\[34rem\] { width: 100%; max-width: none; }
-  footer .ask-submit { width: 44px; height: 44px; }
-  footer > div:last-child { min-width: 0; }
-  footer > div:last-child { width: 100%; max-width: none; }
-  footer input { min-width: 0; }
-}
-
 @media (pointer: coarse) {
   button, input, [role="menuitem"] { touch-action: manipulation; }
   .ask-submit { min-width: 44px; min-height: 44px; }
-}
-
-/* On phones the selected-node card is a bottom sheet above the query dock;
-   keeping it near the graph would make it compete with the top command bar. */
-@media (max-width: 560px) {
-  .mobile-selection {
-    position: fixed !important;
-    top: auto !important;
-    bottom: calc(76px + var(--safe-bottom));
-    left: calc(10px + var(--safe-left));
-    right: calc(10px + var(--safe-right));
-  }
-  .mobile-selection > div {
-    max-height: min(9rem, 24dvh);
-    overflow: auto;
-  }
+  /* there is no wheel to scroll on a touch screen */
+  .menu-wheel-hint { display: none; }
 }
 
 body {
@@ -547,4 +474,279 @@ body {
     linear-gradient(rgba(119, 111, 99, .05) 1px, transparent 1px),
     radial-gradient(ellipse 120% 110% at 50% 50%, #f7f2e8 0%, #eee8dc 58%, #ddd2c1 100%) !important;
   background-size: 26px 26px, 100% 100%;
+}
+
+/* ------------------------------------------------------------------ *
+ * Compact console: phones, landscape phones and small tablets, below
+ * Tailwind's lg. Two rails frame the graph. The header rail sets how
+ * the graph looks; the dock rail opens what to read about it. Every
+ * plate shares one pair of gutters, every control is at least 44 px,
+ * and one sheet at a time opens between the rails.
+ * ------------------------------------------------------------------ */
+@keyframes sheet-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (max-width: 1023.98px) {
+  .app-shell {
+    --gutter: 16px;
+    --rail: 46px;
+    --inset-left: max(var(--gutter), calc(var(--safe-left) + var(--gutter)));
+    --inset-right: max(var(--gutter), calc(var(--safe-right) + var(--gutter)));
+  }
+
+  /* header: the wordmark and repo link, then the control rail */
+  /* above the dock, so an open menu lies over an open sheet */
+  .app-shell > header {
+    z-index: 40;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 12px;
+    padding: max(8px, calc(var(--safe-top) + var(--titlebar-height) + 4px)) var(--inset-right) 8px var(--inset-left);
+  }
+  .brand-row {
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 4px;
+    min-height: 44px;
+    padding: 0;
+  }
+  /* a 44 px target around the wordmark */
+  .brand-row h1 a { padding-block: 12px; }
+  .repo-icon {
+    display: grid;
+    width: 44px;
+    height: 44px;
+    place-items: center;
+    color: var(--muted-foreground);
+    transition: color 160ms ease;
+  }
+  .repo-icon:hover { color: var(--foreground); }
+  .repo-icon svg { width: 18px; height: 18px; fill: currentColor; }
+
+  .app-shell .header-controls {
+    display: grid;
+    flex: 1 1 0;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0;
+    min-width: 0;
+    max-width: 26rem;
+    margin-left: auto;
+    border: 1px solid var(--border);
+    background: var(--background);
+  }
+  .header-controls > .relative { min-width: 0; }
+  .header-controls > .relative + .relative { border-left: 1px solid var(--border); }
+  .app-shell .header-controls > .relative > button {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas: "tag swatch sign" "value value value";
+    align-content: center;
+    gap: 5px 6px;
+    width: 100%;
+    height: var(--rail) !important;
+    padding: 0 12px !important;
+    color: var(--foreground);
+    box-shadow: none !important;
+  }
+  .app-shell .header-controls > .relative > button[aria-expanded="true"] {
+    box-shadow: inset 0 -1px 0 var(--foreground) !important;
+  }
+  .header-controls .menu-tag { grid-area: tag; letter-spacing: 0.16em; }
+  .header-controls .menu-swatches { grid-area: swatch; align-self: center; }
+  .header-controls .menu-sign { grid-area: sign; letter-spacing: 0; }
+  .header-controls [data-menu-value] { grid-area: value; font-size: 12px; line-height: 1.2; }
+
+  /* menus hang from the whole rail; Menu measures the rail and sets the box */
+  .app-shell .menu-popover {
+    position: fixed;
+    z-index: 60;
+    margin: 0;
+    overflow-y: auto;
+    background: var(--background);
+  }
+  .menu-popover > button { min-height: 48px; align-items: center; padding: 8px 12px; }
+  .menu-popover .menu-option-name { font-size: 13px; }
+  .menu-popover .menu-option-hint { font-size: 11px; line-height: 1.35; }
+
+  /* merchant neighbourhood: a status strip under the control rail */
+  .merchant-strip {
+    display: flex;
+    flex: 1 0 100%;
+    min-width: 0;
+    min-height: 44px;
+    align-items: center;
+    gap: 10px;
+    padding-left: 12px;
+    border: 1px solid var(--border);
+    background: var(--background);
+  }
+  .merchant-strip > .tag:first-child { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .merchant-strip-meta { color: var(--muted-foreground); font-size: 11px; font-variant-numeric: tabular-nums; }
+  .merchant-strip-action { min-width: 44px; height: 44px; padding: 0 12px; border-left: 1px solid var(--border); }
+  .merchant-strip-action:hover { color: var(--foreground); }
+
+  /* dock: the open sheet, an answer, then the tab rail and the Ask bar.
+     It grows no higher than the header's measured bottom edge, so a tall
+     sheet scrolls inside itself instead of running under the header. */
+  .app-shell > footer.dock-compact {
+    z-index: 30;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: calc(100% - var(--header-bottom, 7.5rem));
+    padding: 8px var(--inset-right) max(16px, calc(var(--safe-bottom) + 8px)) var(--inset-left);
+  }
+  .dock-compact > * { pointer-events: auto; }
+  .dock-bar { display: flex; flex: 0 0 auto; gap: 8px; }
+  .dock-tabs {
+    display: grid;
+    flex: 0 0 21rem;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    border: 1px solid var(--border);
+    background: var(--background);
+  }
+  .dock-tab {
+    display: flex;
+    min-width: 0;
+    height: var(--rail);
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 5px;
+    padding: 0 12px;
+    color: var(--foreground);
+    text-align: left;
+  }
+  .dock-tab + .dock-tab { border-left: 1px solid var(--border); }
+  .dock-tab .tag { letter-spacing: 0.16em; }
+  .dock-tab-value {
+    max-width: 100%;
+    overflow: hidden;
+    color: color-mix(in oklab, var(--foreground) 80%, var(--muted-foreground));
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.2;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .dock-tab[aria-expanded="true"] { box-shadow: inset 0 1px 0 var(--foreground); }
+  .dock-tab[aria-expanded="true"] .tag { color: var(--foreground); }
+
+  .dock-compact .ask-bar {
+    flex: 1 1 auto;
+    width: auto;
+    max-width: none;
+    min-width: 0;
+    height: 48px;
+    gap: 10px;
+    padding: 0 0 0 12px;
+  }
+  /* 16 px keeps iOS from zooming the page when the field takes focus */
+  .dock-compact .ask-bar input { font-size: 16px; text-overflow: ellipsis; }
+  .dock-compact .ask-status[data-idle] { display: none; }
+  .dock-compact .ask-submit {
+    align-self: stretch;
+    width: 48px;
+    height: auto;
+    border: 0;
+    border-left: 1px solid color-mix(in oklab, var(--border) 40%, var(--foreground));
+    font-size: 17px;
+  }
+  .dock-compact .ask-answer {
+    flex: 0 1 auto;
+    align-self: flex-end;
+    width: min(34rem, 100%);
+    min-height: 0;
+    max-height: 40dvh;
+    overflow-y: auto;
+  }
+
+  .sheet {
+    display: flex;
+    flex: 0 1 auto;
+    flex-direction: column;
+    width: 21rem;
+    max-width: 100%;
+    min-height: 0;
+    max-height: min(46dvh, 26rem);
+    border: 1px solid var(--border);
+    background: var(--background);
+    animation: sheet-in 160ms ease-out;
+  }
+  .sheet-head {
+    display: flex;
+    flex: 0 0 auto;
+    min-height: 44px;
+    align-items: center;
+    gap: 10px;
+    padding-left: 12px;
+    border-bottom: 1px solid var(--border);
+  }
+  .sheet-head > .tag:first-child { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sheet-close { min-width: 44px; height: 44px; padding: 0 12px; }
+  .sheet-close:hover { color: var(--foreground); }
+  .sheet-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+  .sheet-body ul { max-height: none; overflow: visible; }
+  .sheet-note { padding: 12px; color: var(--muted-foreground); font-size: 10.5px; line-height: 1.5; }
+  .sheet .chip { min-height: 30px; padding: 0 9px; font-size: 10px; }
+  /* detail text one step up from the desktop plates, for reading at arm's length */
+  .sheet .facts { gap: 6px 12px; font-size: 11.5px; }
+  .sheet .rel-row { padding-block: 9px; }
+  .sheet .rel-row > span { font-size: 11px; }
+  .sheet .rel-row > span:nth-child(2) { font-size: 12px; }
+  .sheet .finding-path { font-size: 11px; }
+  .metric-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* each row of cells shares its label and value tracks, so a label that wraps
+     never pushes its value below the neighbouring one */
+  .metric-cell {
+    display: grid;
+    grid-row: span 2;
+    grid-template-rows: subgrid;
+    row-gap: 8px;
+    min-width: 0;
+    padding: 12px;
+    border-bottom: 1px solid var(--border);
+  }
+  .metric-cell:nth-child(odd) { border-right: 1px solid var(--border); }
+  .metric-cell dd { margin: 0; }
+  .metric-value { display: block; font-size: 22px; line-height: 1; font-variant-numeric: tabular-nums; }
+  .metric-unit { display: block; margin-top: 5px; color: var(--muted-foreground); font-size: 10.5px; }
+
+  /* keyboard focus reads as a hairline in the foreground colour */
+  .app-shell :is(button, a, input):focus-visible { outline: 1px solid var(--foreground); outline-offset: -1px; }
+  .dock-compact .ask-bar input:focus-visible { outline: none; }
+  .dock-compact .ask-bar:focus-within { border-color: color-mix(in oklab, var(--border) 15%, var(--foreground)) !important; }
+}
+
+/* Portrait phones stack each rail on its own line, full width. */
+@media (max-width: 639.98px) and (orientation: portrait) {
+  .brand-row { flex: 1 0 100%; justify-content: space-between; }
+  /* the mark, not its 44 px target, lines up with the gutter, and the target stays on screen
+     at the narrowest 12 px gutter */
+  .repo-icon { margin-right: -12px; }
+  .app-shell .header-controls { flex: 1 0 100%; max-width: none; margin-left: 0; }
+  .dock-bar { flex-direction: column; }
+  .dock-tabs { flex: 0 0 auto; }
+  .sheet { width: auto; }
+  .dock-compact .ask-answer { align-self: stretch; width: auto; }
+}
+
+/* Short portrait phones keep a usable band of graph above an open sheet. */
+@media (max-width: 639.98px) and (orientation: portrait) and (max-height: 667px) {
+  .sheet { max-height: 40dvh; }
+}
+
+/* Landscape screens set the sheet beside the graph, so it may use the full height between the rails. */
+@media (max-width: 1023.98px) and (orientation: landscape) {
+  .sheet { max-height: none; }
+}
+
+@media (max-width: 359.98px) {
+  .app-shell { --gutter: 12px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet { animation: none; }
 }

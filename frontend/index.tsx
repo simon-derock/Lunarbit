@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { GraphSurface } from "./GraphSurface";
-import { chromeClearance, splitDock, type Box, type Clearance } from "./camera";
+import { chromeClearance, panelsBeside, splitDock, type Box, type Clearance } from "./camera";
 import { fetchPublicMerchantNeighborhood, fetchPublicSnapshot, fetchSessionHistory, mapPublicSnapshot, resumeReviewedChat, streamPrivateChat, type ChatStreamResult, type SessionHistory } from "./api";
 import {
   GRAPH_PROFILES,
@@ -12,7 +12,7 @@ import {
   type SortId,
   type Snapshot,
 } from "./graph";
-import { useViewportState } from "./viewport";
+import { useMediaQuery, useViewportState } from "./viewport";
 
 const EMPTY_SNAPSHOT: Snapshot = {
   metrics: [],
@@ -24,6 +24,12 @@ const EMPTY_SNAPSHOT: Snapshot = {
 
 const SNAPSHOT_CACHE_KEY = "lunarbit.public.snapshot.v1";
 const LUNARBIT_PRODUCT_URL = "https://github.com/simon-derock/Lunarbit";
+// Tailwind's lg: the desktop console with its side plates. Below it the compact console takes over.
+const DESKTOP_QUERY = "(min-width: 1024px)";
+
+type PanelId = "filters" | "findings" | "metrics";
+type SheetId = PanelId | "node" | "edge";
+const PANEL_TABS: PanelId[] = ["filters", "findings", "metrics"];
 
 /* ---------------------------------------------------------------- *
  * Minimal flat menu — a rule-bordered plate, no glass, no radius
@@ -52,33 +58,30 @@ function Menu({
   const box = useRef<HTMLDivElement>(null);
   const active = options.find((o) => o.id === value) ?? options[0]!;
 
+  // Below the desktop breakpoint a menu hangs from the whole control bar, edge to edge with it,
+  // down to the dock's tab rail.
   const positionPopover = () => {
-    const anchor = box.current?.querySelector<HTMLButtonElement>(":scope > button");
-    if (!anchor || window.innerWidth > 560) {
+    const bar = box.current?.closest(".header-controls");
+    if (!bar || window.matchMedia(DESKTOP_QUERY).matches) {
       setPopoverStyle(undefined);
       return;
     }
-    const rect = anchor.getBoundingClientRect();
-    const visual = window.visualViewport;
-    const viewportWidth = visual?.width ?? window.innerWidth;
-    const viewportHeight = visual?.height ?? window.innerHeight;
-    const width = Math.min(192, viewportWidth - 24);
-    const margin = 12;
-    const left = Math.max(margin, Math.min(rect.right - width, viewportWidth - width - margin));
-    const estimatedHeight = Math.min(360, Math.max(96, options.length * 52));
-    const below = rect.bottom + 6;
-    const top = below + estimatedHeight <= viewportHeight - margin
-      ? below
-      : Math.max(margin, rect.top - estimatedHeight - 6);
+    const rect = bar.getBoundingClientRect();
+    const viewportHeight = window.visualViewport?.height ?? window.innerHeight;
+    // share the bar's bottom hairline, and stop short of the dock's tab rail
+    const top = rect.bottom - 1;
+    const floor = document.querySelector('[data-dock="tabs"]')?.getBoundingClientRect().top ?? viewportHeight;
     setPopoverStyle({
-      left: `${Math.round(left)}px`,
+      left: `${Math.round(rect.left)}px`,
       right: "auto",
       top: `${Math.round(top)}px`,
-      width: `${Math.round(width)}px`,
+      width: `${Math.round(rect.width)}px`,
+      maxHeight: `${Math.max(160, Math.round(floor - 8 - top))}px`,
     });
   };
 
-  useEffect(() => {
+  // laid out before paint, so an opening menu never flashes at its unmeasured place
+  useLayoutEffect(() => {
     if (!open) return;
     const onDoc = (e: PointerEvent) => {
       if (!box.current?.contains(e.target as Node)) setOpen(false);
@@ -114,16 +117,16 @@ function Menu({
         data-wheel-explore={wheelExplore ? "true" : undefined}
         className="plate flex h-9 min-w-[9.5rem] items-center gap-3 px-3 text-left transition-colors hover:border-foreground/40"
       >
-        <span className="tag">{tag}</span>
-        <span className="flex-1 truncate text-[11px] text-foreground">{active.name}</span>
+        <span className="menu-tag tag">{tag}</span>{" "}
+        <span data-menu-value className="flex-1 truncate text-[11px] text-foreground">{active.name}</span>
         {active.swatches && (
-          <span className="flex gap-[2px]">
+          <span className="menu-swatches flex gap-[2px]">
             {active.swatches.slice(0, 4).map((c, i) => (
               <span key={i} className="h-2.5 w-[3px]" style={{ background: c }} />
             ))}
           </span>
         )}
-        <span className="tag">{open ? "—" : "+"}</span>
+        <span className="menu-sign tag" aria-hidden="true">{open ? "—" : "+"}</span>
       </button>
       {open && (
         <div
@@ -144,8 +147,8 @@ function Menu({
             >
               <span className="tag w-3 pt-[2px]">{o.id === value ? "▪" : ""}</span>
               <span className="flex-1">
-                <span className="block text-[11px] text-foreground">{o.name}</span>
-                {o.hint && <span className="mt-[3px] block text-[10px] text-muted-foreground">{o.hint}</span>}
+                <span className="menu-option-name block text-[11px] text-foreground">{o.name}</span>
+                {o.hint && <span className="menu-option-hint mt-[3px] block text-[10px] text-muted-foreground">{o.hint}</span>}
               </span>
               {o.swatches && (
                 <span className="flex gap-[2px] pt-[3px]">
@@ -185,7 +188,7 @@ function Chip({
   return (
     <button
       onClick={onClick}
-      className={`flex items-center gap-1.5 border px-1.5 py-[3px] text-[9.5px] uppercase tracking-[0.12em] transition-colors ${
+      className={`chip flex items-center gap-1.5 border px-1.5 py-[3px] text-[9.5px] uppercase tracking-[0.12em] transition-colors ${
         on ? "border-foreground/45 text-foreground" : "border-border text-muted-foreground"
       }`}
     >
@@ -204,6 +207,8 @@ const STATUS: Record<string, string> = {
 
 export function Console() {
   const viewport = useViewportState();
+  const wide = useMediaQuery(DESKTOP_QUERY);
+  const compact = !wide;
   const defaultViz = VIZ_PROFILES.find((profile) => profile.id === "cortex") ?? VIZ_PROFILES[0]!;
   const [profileId, setProfileId] = useState(GRAPH_PROFILES[0]!.id);
   const [vizId, setVizId] = useState(defaultViz.id);
@@ -214,7 +219,10 @@ export function Console() {
   const [mutedRels, setMutedRels] = useState<string[]>([]);
   const [selected, setSelected] = useState<GraphNode | null>(null);
   const [selectedEdge, setSelectedEdge] = useState<Snapshot["graph_edges"][number] | null>(null);
-  const [panel, setPanel] = useState<"filters" | "findings" | null>("findings");
+  // The desktop console opens with its findings plate; on smaller screens the graph comes first.
+  const [panel, setPanel] = useState<PanelId | null>(() =>
+    typeof window !== "undefined" && window.matchMedia(DESKTOP_QUERY).matches ? "findings" : null,
+  );
   const [ask, setAsk] = useState("");
   const [liveSnapshot, setLiveSnapshot] = useState<Snapshot | null>(null);
   const [merchantSnapshot, setMerchantSnapshot] = useState<Snapshot | null>(null);
@@ -237,7 +245,6 @@ export function Console() {
   const ledgerRef = useRef<HTMLDivElement>(null);
   const inspectorRef = useRef<HTMLDivElement>(null);
   const merchantStatusRef = useRef<HTMLDivElement>(null);
-  const mobileSelectionRef = useRef<HTMLDivElement>(null);
   const [chrome, setChrome] = useState<Clearance>({ left: 0, right: 0 });
   const [chatSessionId, setChatSessionId] = useState<string | undefined>(() => {
     try { return window.sessionStorage.getItem("lunarbit.session") ?? undefined; } catch { return undefined; }
@@ -288,6 +295,8 @@ export function Console() {
   const handleNodeSelect = (node: GraphNode | null) => {
     setSelected(node);
     setSelectedEdge(null);
+    // compact screens show one sheet at a time, and the reader's pick replaces the open panel
+    if (node && compact) setPanel(null);
     if (!node || node.type !== "Merchant") return;
     if (merchantSnapshot && node.id === merchantSnapshot.graph_nodes.find((candidate) => candidate.type === "Merchant")?.id) return;
     merchantAbort.current?.abort();
@@ -306,6 +315,16 @@ export function Console() {
         setMerchantLoading(false);
       });
   };
+
+  const handleEdgeSelect = (edge: Snapshot["graph_edges"][number] | null) => {
+    setSelectedEdge(edge);
+    if (edge && compact) setPanel(null);
+  };
+
+  // The desktop ledger always shows the metrics, so their sheet exists only on compact screens.
+  useEffect(() => {
+    if (wide) setPanel((current) => (current === "metrics" ? null : current));
+  }, [wide]);
 
   const clearMerchantNeighborhood = () => {
     merchantAbort.current?.abort();
@@ -328,12 +347,12 @@ export function Console() {
         return { left: rect.left - frame.left, top: rect.top - frame.top, right: rect.right - frame.left, bottom: rect.bottom - frame.top };
       };
       const size = { w: frame.width, h: frame.height };
-      // the side plates appear at Tailwind's lg breakpoint; below it the dock spans the width
-      const dock = splitDock(Array.from(dockRef.current?.children ?? [], box), size, frame.width >= 1024);
+      // tall dock panels sit beside the graph on wide and landscape screens, below it otherwise
+      const dock = splitDock(Array.from(dockRef.current?.children ?? [], box), size, panelsBeside(size));
       const next = chromeClearance(size, {
         header: box(headerRef.current),
         dock: dock.dock,
-        overlays: [box(merchantStatusRef.current), box(mobileSelectionRef.current)],
+        overlays: [box(merchantStatusRef.current)],
         leftPanels: [box(ledgerRef.current), ...dock.leftPanels],
         rightPanels: [box(inspectorRef.current), ...dock.rightPanels],
       });
@@ -345,12 +364,12 @@ export function Console() {
     measure();
     const watch = new ResizeObserver(measure);
     const dockItems = Array.from(dockRef.current?.children ?? []);
-    for (const element of [stage, headerRef.current, dockRef.current, ...dockItems, ledgerRef.current, inspectorRef.current, merchantStatusRef.current, mobileSelectionRef.current]) {
+    for (const element of [stage, headerRef.current, dockRef.current, ...dockItems, ledgerRef.current, inspectorRef.current, merchantStatusRef.current]) {
       if (element) watch.observe(element);
     }
     return () => watch.disconnect();
     // conditional overlays mount with these; the observer follows size changes in between
-  }, [selected, selectedEdge, panel, merchantSnapshot, merchantLoading, merchantError, apiState, chatResult]);
+  }, [compact, selected, selectedEdge, panel, merchantSnapshot, merchantLoading, merchantError, apiState, chatResult]);
 
   const theme = THEMES.find((t) => t.id === themeId)!;
   const profile = GRAPH_PROFILES.find((p) => p.id === profileId)!;
@@ -432,10 +451,265 @@ export function Console() {
         }))
     : [];
 
+
+  const merchantState = merchantLoading
+    ? "loading merchant neighborhood"
+    : merchantError
+      ? "neighborhood unavailable"
+      : "merchant neighborhood";
+  const githubMark = (
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 .7a11.3 11.3 0 0 0-3.57 22c.57.1.78-.25.78-.55v-2.1c-3.18.69-3.85-1.34-3.85-1.34-.52-1.32-1.27-1.67-1.27-1.67-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.18 1.76 1.18 1.02 1.75 2.68 1.24 3.34.95.1-.74.4-1.24.73-1.53-2.54-.29-5.21-1.27-5.21-5.66 0-1.25.45-2.27 1.18-3.07-.12-.29-.51-1.45.11-3.03 0 0 .96-.31 3.13 1.17A10.9 10.9 0 0 1 12 6c.97 0 1.95.13 2.86.38 2.17-1.48 3.13-1.17 3.13-1.17.62 1.58.23 2.74.11 3.03.73.8 1.18 1.82 1.18 3.07 0 4.4-2.68 5.36-5.23 5.64.41.36.78 1.07.78 2.16v3.2c0 .3.2.66.79.55A11.3 11.3 0 0 0 12 .7Z" /></svg>
+  );
+
+  const filterFields = (
+    <>
+      <Field label="layers">
+        <div className="flex flex-wrap gap-1">
+          {profile.layers.map((l) => (
+            <Chip
+              key={l}
+              on={activeLayers.includes(l)}
+              color={theme.palette.layers[l]}
+              onClick={() =>
+                setMutedLayers((p) => (p.includes(l) ? p.filter((x) => x !== l) : [...p, l]))
+              }
+            >
+              {l}
+            </Chip>
+          ))}
+        </div>
+      </Field>
+      <Field label={`relationships · ${activeRels.length}/${profile.relationships.length}`}>
+        <div className="flex flex-wrap gap-1">
+          {profile.relationships.map((r) => (
+            <Chip
+              key={r}
+              on={activeRels.includes(r)}
+              onClick={() =>
+                setMutedRels((p) => (p.includes(r) ? p.filter((x) => x !== r) : [...p, r]))
+              }
+            >
+              {r.toLowerCase()}
+            </Chip>
+          ))}
+        </div>
+      </Field>
+      <Field label={`confidence ≥ ${minConfidence.toFixed(2)}`}>
+        <input
+          type="range"
+          min={0.6}
+          max={0.99}
+          step={0.01}
+          value={minConfidence}
+          onChange={(e) => setMinConfidence(Number(e.target.value))}
+          className="h-[3px] w-full appearance-none bg-border accent-[color:var(--primary)]"
+        />
+      </Field>
+      <Field label="sort">
+        <div className="flex flex-wrap gap-1">
+          {SORTS.map((s) => (
+            <Chip key={s.id} on={sort === s.id} onClick={() => setSort(s.id)}>
+              {s.name}
+            </Chip>
+          ))}
+        </div>
+      </Field>
+      <Field label="reset">
+        <button
+          className="tag hover:text-foreground"
+          onClick={() => {
+            setMutedLayers([]);
+            setMutedRels([]);
+            setMinConfidence(0.6);
+            setSort("weight");
+          }}
+        >
+          restore defaults
+        </button>
+      </Field>
+    </>
+  );
+
+  const findingItems = snapshot.findings.map((f) => (
+    <li key={f.id} className="border-b border-border px-3 py-2.5 last:border-b-0">
+      <div className="flex items-baseline justify-between">
+        <span className={`tag ${STATUS[f.status]}`}>{f.status}</span>
+        <span className="text-[9.5px] text-muted-foreground">
+          {f.confidence.toFixed(2)}
+        </span>
+      </div>
+      <p className="serif mt-1 text-[14px] leading-tight">{f.title}</p>
+      <p className="finding-path mt-1 text-[9.5px] leading-relaxed text-muted-foreground">
+        {f.graph_path.join("  ›  ")}
+      </p>
+    </li>
+  ));
+
+  const nodeDetails = selected && (
+    <>
+      <div className="border-b border-border px-3 py-2.5">
+        <div className="flex items-center gap-2">
+          <span className="h-3 w-[3px]" style={{ background: theme.palette.layers[selected.layer] }} />
+          <span className="serif text-[17px] leading-none">{selected.label}</span>
+        </div>
+        <div className="facts mt-2 grid grid-cols-2 gap-y-1 text-[10px] text-muted-foreground">
+          <span>layer · {selected.layer}</span>
+          <span>scope · {selected.scope}</span>
+          <span>conf · {selected.confidence.toFixed(2)}</span>
+          <span>sources · {selected.source_count}</span>
+          <span>privacy · {selected.privacy_state}</span>
+          <span>centrality · {selected.weight.toFixed(1)}</span>
+        </div>
+      </div>
+      <div className="tag border-b border-border px-3 py-2">relationships</div>
+      {compact && !links.length && <p className="sheet-note">No relationships in this view.</p>}
+      <ul className="max-h-[15rem] overflow-y-auto no-scrollbar">
+        {links.map((l, i) => (
+          <li
+            key={i}
+            className="rel-row flex items-baseline justify-between gap-2 border-b border-border px-3 py-1.5 last:border-b-0"
+          >
+            <span className="text-[9.5px] uppercase tracking-[0.14em] text-muted-foreground">
+              {l.rel}
+            </span>
+            <span className="truncate text-[10.5px]">{l.other}</span>
+            <span className="text-[9.5px] text-muted-foreground">{l.conf.toFixed(2)}</span>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+
+  const edgeDetails = selectedEdge && (
+    <div className="space-y-2 px-3 py-3">
+      <div className="serif text-[17px]">{selectedEdge.relationship_type}</div>
+      <div className="facts grid grid-cols-2 gap-y-1 text-[10px] text-muted-foreground">
+        <span>source · {byId.get(selectedEdge.source)?.label ?? selectedEdge.source}</span>
+        <span>target · {byId.get(selectedEdge.target)?.label ?? selectedEdge.target}</span>
+        <span>confidence · {selectedEdge.confidence.toFixed(2)}</span>
+        <span>provenance · {selectedEdge.provenance_label}</span>
+      </div>
+    </div>
+  );
+
+  const answerCard = chatResult && (
+    <section className="ask-answer pointer-events-auto" aria-live="polite">
+      <div className="tag">
+        {chatResult.answer.review_required
+          ? "human review needed · clarification"
+          : `verified response · ${chatResult.answer.verification_status}`}
+      </div>
+      <p className="ask-answer-text">{chatResult.answer.direct_answer ?? "Lunarbit abstained because the evidence was insufficient."}</p>
+      {chatResult.answer.review_required && (
+        <div className="ask-calculation">
+          {chatResult.answer.review_reason === "clarification_required"
+            ? <p>Please narrow the restaurant, platform, item, or time scope before Lunarbit reads the graph.</p>
+            : <p>Lunarbit is waiting for a human clarification before continuing.</p>}
+          <button className="ask-review-action" onClick={resumeReview} disabled={reviewBusy}>
+            {reviewBusy ? "reviewing…" : "approve and continue"}
+          </button>
+        </div>
+      )}
+      {chatResult.answer.calculation && <p className="ask-calculation">{chatResult.answer.calculation}</p>}
+      <div className="ask-meta">{chatResult.answer.citation_ids.length} citations · {graphFocusIds.length} focus nodes · turn {chatResult.turn_index}{chatResult.context_reused ? " · context reused" : ""}</div>
+      {sessionHistory && sessionHistory.turns.length > 1 && <div className="ask-history">{sessionHistory.turns.slice(0, -1).map((turn) => <span key={turn.turn_index}>↳ {turn.question}{turn.review_required ? ` · review: ${turn.review_reason ?? "required"}` : ""}</span>)}</div>}
+      {(streamCitations.length > 0 || chatResult.answer.citations.length > 0) && (
+        <div className="ask-citations" aria-label="Evidence citations">
+          {(streamCitations.length ? streamCitations : chatResult.answer.citations).slice(0, 6).map((citation) => <span key={citation.citation_id}>{citation.citation_id} · {(citation.authority_score * 100).toFixed(0)}%</span>)}
+        </div>
+      )}
+    </section>
+  );
+
+  const askBar = (
+    <div
+      data-dock="ask"
+      className="ask-bar pointer-events-auto flex h-11 w-[34rem] max-w-[calc(100vw-2rem)] items-center gap-2 border px-3"
+      style={{
+        background: "color-mix(in oklab, var(--surface) 92%, var(--foreground))",
+        borderColor: "color-mix(in oklab, var(--border) 40%, var(--foreground))",
+      }}
+    >
+      <span className="tag text-foreground/70">ask</span>
+      <span className="ask-rule h-3.5 w-px bg-border" />
+      <input
+        value={ask}
+        onChange={(e) => setAsk(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key !== "Enter") return;
+          e.preventDefault();
+          submitAsk();
+        }}
+        aria-label="Ask Lunarbit"
+        placeholder={compact ? "reconcile fees for ORD-4821" : "reconcile delivery fees for ORD-4821"}
+        className="h-full min-w-0 flex-1 bg-transparent text-[11.5px] text-foreground outline-none placeholder:text-muted-foreground/80"
+      />
+      <span className="ask-status text-[9.5px] tracking-[0.12em] text-foreground/60" data-idle={queryState ? undefined : "true"}>
+        {queryState ?? (ask ? "enter" : "ask")}
+      </span>
+      <button type="button" onClick={submitAsk} aria-label="Submit question" className="ask-submit" disabled={!ask.trim() || chatBusy}>
+        ↵
+      </button>
+    </div>
+  );
+
+  // One sheet at a time on compact screens; a picked node or relationship wins over the panels.
+  const sheet: SheetId | null = compact ? (selected ? "node" : selectedEdge ? "edge" : panel) : null;
+  const closeSheet = () => {
+    if (selected) setSelected(null);
+    else if (selectedEdge) setSelectedEdge(null);
+    else setPanel(null);
+  };
+  const togglePanel = (id: PanelId) => {
+    const showing = sheet === id;
+    setSelected(null);
+    setSelectedEdge(null);
+    setPanel(showing ? null : id);
+  };
+  const tabValue: Record<PanelId, string> = {
+    filters: `${nodes.length}n / ${edges.length}e`,
+    findings: String(snapshot.findings.length),
+    metrics: String(snapshot.metrics.length),
+  };
+  const sheets: Record<SheetId, { title: string; body: ReactNode }> = {
+    node: { title: `node · ${selected?.type ?? ""}`, body: nodeDetails },
+    edge: { title: "relationship", body: edgeDetails },
+    filters: { title: "filter · sort", body: filterFields },
+    findings: {
+      title: "findings · citation gated",
+      body: findingItems.length ? <ul>{findingItems}</ul> : <p className="sheet-note">Findings appear when the live graph loads.</p>,
+    },
+    metrics: {
+      title: "metrics",
+      body: (
+        <>
+          {snapshot.metrics.length ? (
+            <dl className="metric-grid">
+              {snapshot.metrics.map((m) => (
+                <div key={m.label} className="metric-cell">
+                  <dt className="tag">{m.label}</dt>
+                  <dd>
+                    <span className="serif metric-value">{m.value}</span>
+                    <span className="metric-unit">{m.unit}</span>
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          ) : (
+            <p className="sheet-note">Metrics appear when the live graph loads.</p>
+          )}
+          <p className="sheet-note">{snapshot.disclosure}</p>
+        </>
+      ),
+    },
+  };
+  const shown = sheet ? sheets[sheet] : null;
+
   return (
     <main
       ref={stageRef}
-      style={theme.vars as CSSProperties}
+      // the compact dock grows up to the header's measured bottom edge and no further
+      style={{ ...theme.vars, ...(chrome.top !== undefined ? { "--header-bottom": `${chrome.top}px` } : null) } as CSSProperties}
       data-viewport-profile={viewport.profile}
       data-orientation={viewport.orientation}
       data-pointer={viewport.coarsePointer ? "coarse" : "fine"}
@@ -450,7 +724,7 @@ export function Console() {
         viz={viz}
         selectedId={selected?.id ?? null}
         onSelect={handleNodeSelect}
-        onLinkSelect={setSelectedEdge}
+        onLinkSelect={handleEdgeSelect}
         clear={chrome}
       />
 
@@ -464,10 +738,10 @@ export function Console() {
         </div>
       )}
 
-      {(merchantSnapshot || merchantLoading || merchantError) && (
+      {wide && (merchantSnapshot || merchantLoading || merchantError) && (
         <div ref={merchantStatusRef} className="merchant-neighborhood-status pointer-events-auto absolute left-1/2 top-[5.5rem] z-20 -translate-x-1/2">
           <div className="plate flex max-w-[min(32rem,calc(100vw-2rem))] items-center gap-3 px-3 py-2">
-            <span className="tag">{merchantLoading ? "loading merchant neighborhood" : merchantError ? "neighborhood unavailable" : "merchant neighborhood"}</span>
+            <span className="tag">{merchantState}</span>
             {merchantSnapshot && !merchantLoading && <span className="text-[10px] text-muted-foreground">{nodes.length} nodes · {edges.length} relationships</span>}
             {merchantError && <span className="max-w-[16rem] truncate text-[10px] text-muted-foreground">{merchantError}</span>}
             {merchantSnapshot && <button className="tag shrink-0 hover:text-foreground" onClick={clearMerchantNeighborhood}>overview</button>}
@@ -483,7 +757,7 @@ export function Console() {
 
       {/* top bar */}
       <header ref={headerRef} className="pointer-events-none absolute inset-x-0 top-0 flex flex-wrap items-start justify-between gap-2 p-4">
-        <div className="pointer-events-auto flex items-baseline gap-2.5 px-1 pt-1">
+        <div className="brand-row pointer-events-auto flex items-baseline gap-2.5 px-1 pt-1">
           <h1 className="text-foreground">
             <a
               href={LUNARBIT_PRODUCT_URL}
@@ -498,6 +772,11 @@ export function Console() {
               </span>
             </a>
           </h1>
+          {compact && (
+            <a className="repo-icon" href={LUNARBIT_PRODUCT_URL} target="_blank" rel="noreferrer" aria-label="Open Lunarbit on GitHub" title="Lunarbit on GitHub">
+              {githubMark}
+            </a>
+          )}
         </div>
 
 
@@ -543,280 +822,146 @@ export function Console() {
               swatches: Object.values(t.palette.layers),
             }))}
           />
-          <a className="github-link" href="https://github.com/simon-derock/Lunarbit" target="_blank" rel="noreferrer" aria-label="Open Lunarbit on GitHub" title="Lunarbit on GitHub">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 .7a11.3 11.3 0 0 0-3.57 22c.57.1.78-.25.78-.55v-2.1c-3.18.69-3.85-1.34-3.85-1.34-.52-1.32-1.27-1.67-1.27-1.67-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.18 1.76 1.18 1.02 1.75 2.68 1.24 3.34.95.1-.74.4-1.24.73-1.53-2.54-.29-5.21-1.27-5.21-5.66 0-1.25.45-2.27 1.18-3.07-.12-.29-.51-1.45.11-3.03 0 0 .96-.31 3.13 1.17A10.9 10.9 0 0 1 12 6c.97 0 1.95.13 2.86.38 2.17-1.48 3.13-1.17 3.13-1.17.62 1.58.23 2.74.11 3.03.73.8 1.18 1.82 1.18 3.07 0 4.4-2.68 5.36-5.23 5.64.41.36.78 1.07.78 2.16v3.2c0 .3.2.66.79.55A11.3 11.3 0 0 0 12 .7Z" /></svg><span>repo</span>
-          </a>
-          <span className="menu-wheel-hint menu-wheel-hint-shared" aria-hidden="true">
-            scroll to explore · click to open
-          </span>
-        </div>
-      </header>
-
-      {/* left: metrics ledger */}
-      <div ref={ledgerRef} className="pointer-events-none absolute left-4 top-1/2 hidden -translate-y-1/2 lg:block">
-        <div className="pointer-events-auto plate w-[12.5rem]">
-          {snapshot.metrics.map((m) => (
-            <div key={m.label} className="border-b border-border px-3 py-2 last:border-b-0">
-              <div className="tag">{m.label}</div>
-              <div className="mt-1 flex items-baseline gap-1.5">
-                <span className="serif text-[19px] leading-none">{m.value}</span>
-                <span className="text-[9.5px] text-muted-foreground">{m.unit}</span>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* right: inspector / findings */}
-      <div ref={inspectorRef} className="pointer-events-none absolute right-4 top-1/2 hidden w-[19rem] -translate-y-1/2 lg:block">
-        {selected ? (
-          <div className="pointer-events-auto plate">
-            <div className="flex items-center justify-between border-b border-border px-3 py-2">
-              <span className="tag">node · {selected.type}</span>
-              <button className="tag hover:text-foreground" onClick={() => setSelected(null)}>
-                close
-              </button>
-            </div>
-            <div className="border-b border-border px-3 py-2.5">
-              <div className="flex items-center gap-2">
-                <span className="h-3 w-[3px]" style={{ background: theme.palette.layers[selected.layer] }} />
-                <span className="serif text-[17px] leading-none">{selected.label}</span>
-              </div>
-              <div className="mt-2 grid grid-cols-2 gap-y-1 text-[10px] text-muted-foreground">
-                <span>layer · {selected.layer}</span>
-                <span>scope · {selected.scope}</span>
-                <span>conf · {selected.confidence.toFixed(2)}</span>
-                <span>sources · {selected.source_count}</span>
-                <span>privacy · {selected.privacy_state}</span>
-                <span>centrality · {selected.weight.toFixed(1)}</span>
-              </div>
-            </div>
-            <div className="tag border-b border-border px-3 py-2">relationships</div>
-            <ul className="max-h-[15rem] overflow-y-auto no-scrollbar">
-              {links.map((l, i) => (
-                <li
-                  key={i}
-                  className="flex items-baseline justify-between gap-2 border-b border-border px-3 py-1.5 last:border-b-0"
-                >
-                  <span className="text-[9.5px] uppercase tracking-[0.14em] text-muted-foreground">
-                    {l.rel}
-                  </span>
-                  <span className="truncate text-[10.5px]">{l.other}</span>
-                  <span className="text-[9.5px] text-muted-foreground">{l.conf.toFixed(2)}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        ) : selectedEdge ? (
-          <div className="pointer-events-auto plate">
-            <div className="flex items-center justify-between border-b border-border px-3 py-2">
-              <span className="tag">relationship</span>
-              <button className="tag hover:text-foreground" onClick={() => setSelectedEdge(null)}>close</button>
-            </div>
-            <div className="space-y-2 px-3 py-3">
-              <div className="serif text-[17px]">{selectedEdge.relationship_type}</div>
-              <div className="grid grid-cols-2 gap-y-1 text-[10px] text-muted-foreground">
-                <span>source · {byId.get(selectedEdge.source)?.label ?? selectedEdge.source}</span>
-                <span>target · {byId.get(selectedEdge.target)?.label ?? selectedEdge.target}</span>
-                <span>confidence · {selectedEdge.confidence.toFixed(2)}</span>
-                <span>provenance · {selectedEdge.provenance_label}</span>
-              </div>
-            </div>
-          </div>
-        ) : (
-          panel === "findings" && (
-            <div className="pointer-events-auto plate">
-              <div className="flex items-center justify-between border-b border-border px-3 py-2">
-                <span className="tag">findings · citation gated</span>
-                <button className="tag hover:text-foreground" onClick={() => setPanel(null)}>
-                  hide
-                </button>
-              </div>
-              <ul className="max-h-[24rem] overflow-y-auto no-scrollbar">
-                {snapshot.findings.map((f) => (
-                  <li key={f.id} className="border-b border-border px-3 py-2.5 last:border-b-0">
-                    <div className="flex items-baseline justify-between">
-                      <span className={`tag ${STATUS[f.status]}`}>{f.status}</span>
-                      <span className="text-[9.5px] text-muted-foreground">
-                        {f.confidence.toFixed(2)}
-                      </span>
-                    </div>
-                    <p className="serif mt-1 text-[14px] leading-tight">{f.title}</p>
-                    <p className="mt-1 text-[9.5px] leading-relaxed text-muted-foreground">
-                      {f.graph_path.join("  ›  ")}
-                    </p>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )
-        )}
-      </div>
-
-      {selected && (
-        <div ref={mobileSelectionRef} className="mobile-selection pointer-events-auto absolute inset-x-3 top-[7.2rem] z-20">
-          <div className="border border-border bg-background/95 px-3 py-2">
-            <div className="flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <div className="tag">selected · {selected.type}</div>
-                <div className="mt-1 truncate text-[13px] text-foreground">{selected.label}</div>
-                <div className="mt-1 text-[9px] text-muted-foreground">
-                  {selected.layer} · conf {selected.confidence.toFixed(2)} · {selected.source_count} sources
-                </div>
-              </div>
-              <button className="tag shrink-0 hover:text-foreground" onClick={() => setSelected(null)}>close</button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* bottom dock */}
-      <footer ref={dockRef} className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-2 p-4">
-        <div className="pointer-events-auto flex items-end gap-2">
-          <div className="plate w-[19rem]">
-            <button
-              className="flex w-full items-center justify-between border-b border-border px-3 py-2"
-              onClick={() => setPanel(panel === "filters" ? null : "filters")}
-            >
-              <span className="tag">filter · sort</span>
-              <span className="text-[10px] text-muted-foreground">
-                {nodes.length}n / {edges.length}e
-              </span>
-            </button>
-            {panel === "filters" && (
-              <div className="max-h-[24rem] overflow-y-auto no-scrollbar">
-                <Field label="layers">
-                  <div className="flex flex-wrap gap-1">
-                    {profile.layers.map((l) => (
-                      <Chip
-                        key={l}
-                        on={activeLayers.includes(l)}
-                        color={theme.palette.layers[l]}
-                        onClick={() =>
-                          setMutedLayers((p) => (p.includes(l) ? p.filter((x) => x !== l) : [...p, l]))
-                        }
-                      >
-                        {l}
-                      </Chip>
-                    ))}
-                  </div>
-                </Field>
-                <Field label={`relationships · ${activeRels.length}/${profile.relationships.length}`}>
-                  <div className="flex flex-wrap gap-1">
-                    {profile.relationships.map((r) => (
-                      <Chip
-                        key={r}
-                        on={activeRels.includes(r)}
-                        onClick={() =>
-                          setMutedRels((p) => (p.includes(r) ? p.filter((x) => x !== r) : [...p, r]))
-                        }
-                      >
-                        {r.toLowerCase()}
-                      </Chip>
-                    ))}
-                  </div>
-                </Field>
-                <Field label={`confidence ≥ ${minConfidence.toFixed(2)}`}>
-                  <input
-                    type="range"
-                    min={0.6}
-                    max={0.99}
-                    step={0.01}
-                    value={minConfidence}
-                    onChange={(e) => setMinConfidence(Number(e.target.value))}
-                    className="h-[3px] w-full appearance-none bg-border accent-[color:var(--primary)]"
-                  />
-                </Field>
-                <Field label="sort">
-                  <div className="flex flex-wrap gap-1">
-                    {SORTS.map((s) => (
-                      <Chip key={s.id} on={sort === s.id} onClick={() => setSort(s.id)}>
-                        {s.name}
-                      </Chip>
-                    ))}
-                  </div>
-                </Field>
-                <Field label="reset">
-                  <button
-                    className="tag hover:text-foreground"
-                    onClick={() => {
-                      setMutedLayers([]);
-                      setMutedRels([]);
-                      setMinConfidence(0.6);
-                      setSort("weight");
-                    }}
-                  >
-                    restore defaults
-                  </button>
-                </Field>
-              </div>
-            )}
-          </div>
-          {!panel && (
-            <button className="plate h-9 px-3 tag hover:border-foreground/40" onClick={() => setPanel("findings")}>
-              findings
-            </button>
+          {wide && (
+            <a className="github-link" href="https://github.com/simon-derock/Lunarbit" target="_blank" rel="noreferrer" aria-label="Open Lunarbit on GitHub" title="Lunarbit on GitHub">
+              {githubMark}<span>repo</span>
+            </a>
+          )}
+          {wide && (
+            <span className="menu-wheel-hint menu-wheel-hint-shared" aria-hidden="true">
+              scroll to explore · click to open
+            </span>
           )}
         </div>
 
-        {chatResult && (
-          <section className="ask-answer pointer-events-auto" aria-live="polite">
-            <div className="tag">
-              {chatResult.answer.review_required
-                ? "human review needed · clarification"
-                : `verified response · ${chatResult.answer.verification_status}`}
-            </div>
-            <p className="ask-answer-text">{chatResult.answer.direct_answer ?? "Lunarbit abstained because the evidence was insufficient."}</p>
-            {chatResult.answer.review_required && (
-              <div className="ask-calculation">
-                {chatResult.answer.review_reason === "clarification_required"
-                  ? <p>Please narrow the restaurant, platform, item, or time scope before Lunarbit reads the graph.</p>
-                  : <p>Lunarbit is waiting for a human clarification before continuing.</p>}
-                <button className="ask-review-action" onClick={resumeReview} disabled={reviewBusy}>
-                  {reviewBusy ? "reviewing…" : "approve and continue"}
-                </button>
-              </div>
+        {compact && (merchantSnapshot || merchantLoading || merchantError) && (
+          <div className="merchant-strip pointer-events-auto" role="status">
+            <span className="tag">{merchantState}</span>
+            {merchantSnapshot && !merchantLoading && <span className="merchant-strip-meta">{nodes.length}n / {edges.length}e</span>}
+            {(merchantSnapshot || merchantError) && (
+              <button type="button" className="merchant-strip-action tag" onClick={clearMerchantNeighborhood}>
+                {merchantSnapshot ? "overview" : "dismiss"}
+              </button>
             )}
-            {chatResult.answer.calculation && <p className="ask-calculation">{chatResult.answer.calculation}</p>}
-            <div className="ask-meta">{chatResult.answer.citation_ids.length} citations · {graphFocusIds.length} focus nodes · turn {chatResult.turn_index}{chatResult.context_reused ? " · context reused" : ""}</div>
-            {sessionHistory && sessionHistory.turns.length > 1 && <div className="ask-history">{sessionHistory.turns.slice(0, -1).map((turn) => <span key={turn.turn_index}>↳ {turn.question}{turn.review_required ? ` · review: ${turn.review_reason ?? "required"}` : ""}</span>)}</div>}
-            {(streamCitations.length > 0 || chatResult.answer.citations.length > 0) && (
-              <div className="ask-citations" aria-label="Evidence citations">
-                {(streamCitations.length ? streamCitations : chatResult.answer.citations).slice(0, 6).map((citation) => <span key={citation.citation_id}>{citation.citation_id} · {(citation.authority_score * 100).toFixed(0)}%</span>)}
-              </div>
-            )}
-          </section>
+          </div>
         )}
-        <div
-          className="pointer-events-auto flex h-11 w-[34rem] max-w-[calc(100vw-2rem)] items-center gap-2 border px-3"
-          style={{
-            background: "color-mix(in oklab, var(--surface) 92%, var(--foreground))",
-            borderColor: "color-mix(in oklab, var(--border) 40%, var(--foreground))",
-          }}
-        >
-          <span className="tag text-foreground/70">ask</span>
-          <span className="h-3.5 w-px bg-border" />
-          <input
-            value={ask}
-            onChange={(e) => setAsk(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key !== "Enter") return;
-              e.preventDefault();
-              submitAsk();
-            }}
-            aria-label="Ask Lunarbit"
-            placeholder="reconcile delivery fees for ORD-4821"
-            className="h-full min-w-0 flex-1 bg-transparent text-[11.5px] text-foreground outline-none placeholder:text-muted-foreground/80"
-          />
-          <span className="text-[9.5px] tracking-[0.12em] text-foreground/60">
-            {queryState ?? (ask ? "enter" : "ask")}
-          </span>
-          <button type="button" onClick={submitAsk} aria-label="Submit question" className="ask-submit" disabled={!ask.trim() || chatBusy}>
-            ↵
-          </button>
-        </div>
+      </header>
 
-      </footer>
+      {wide && (
+        <>
+          {/* left: metrics ledger */}
+          <div ref={ledgerRef} className="pointer-events-none absolute left-4 top-1/2 hidden -translate-y-1/2 lg:block">
+            <div className="pointer-events-auto plate w-[12.5rem]">
+              {snapshot.metrics.map((m) => (
+                <div key={m.label} className="border-b border-border px-3 py-2 last:border-b-0">
+                  <div className="tag">{m.label}</div>
+                  <div className="mt-1 flex items-baseline gap-1.5">
+                    <span className="serif text-[19px] leading-none">{m.value}</span>
+                    <span className="text-[9.5px] text-muted-foreground">{m.unit}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* right: inspector / findings */}
+          <div ref={inspectorRef} className="pointer-events-none absolute right-4 top-1/2 hidden w-[19rem] -translate-y-1/2 lg:block">
+            {selected ? (
+              <div className="pointer-events-auto plate">
+                <div className="flex items-center justify-between border-b border-border px-3 py-2">
+                  <span className="tag">node · {selected.type}</span>
+                  <button className="tag hover:text-foreground" onClick={() => setSelected(null)}>
+                    close
+                  </button>
+                </div>
+                {nodeDetails}
+              </div>
+            ) : selectedEdge ? (
+              <div className="pointer-events-auto plate">
+                <div className="flex items-center justify-between border-b border-border px-3 py-2">
+                  <span className="tag">relationship</span>
+                  <button className="tag hover:text-foreground" onClick={() => setSelectedEdge(null)}>close</button>
+                </div>
+                {edgeDetails}
+              </div>
+            ) : (
+              panel === "findings" && (
+                <div className="pointer-events-auto plate">
+                  <div className="flex items-center justify-between border-b border-border px-3 py-2">
+                    <span className="tag">findings · citation gated</span>
+                    <button className="tag hover:text-foreground" onClick={() => setPanel(null)}>
+                      hide
+                    </button>
+                  </div>
+                  <ul className="max-h-[24rem] overflow-y-auto no-scrollbar">{findingItems}</ul>
+                </div>
+              )
+            )}
+          </div>
+        </>
+      )}
+
+      {/* bottom dock */}
+      {compact ? (
+        <footer ref={dockRef} className="dock-compact pointer-events-none absolute inset-x-0 bottom-0">
+          {shown && (
+            <section id="console-sheet" data-sheet={sheet} className="sheet" aria-label={shown.title}>
+              <div className="sheet-head">
+                <span className="tag">{shown.title}</span>
+                <button type="button" className="sheet-close tag" onClick={closeSheet}>close</button>
+              </div>
+              <div className="sheet-body no-scrollbar">{shown.body}</div>
+            </section>
+          )}
+          {answerCard}
+          <div className="dock-bar">
+            <nav data-dock="tabs" className="dock-tabs" aria-label="Graph panels">
+              {PANEL_TABS.map((id) => (
+                <button
+                  key={id}
+                  type="button"
+                  className="dock-tab"
+                  aria-expanded={sheet === id}
+                  aria-controls="console-sheet"
+                  onClick={() => togglePanel(id)}
+                >
+                  <span className="tag">{id}</span>{" "}
+                  <span className="dock-tab-value">{tabValue[id]}</span>
+                </button>
+              ))}
+            </nav>
+            {askBar}
+          </div>
+        </footer>
+      ) : (
+        <footer ref={dockRef} className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-2 p-4">
+          <div className="pointer-events-auto flex items-end gap-2">
+            <div className="plate w-[19rem]">
+              <button
+                className="flex w-full items-center justify-between border-b border-border px-3 py-2"
+                onClick={() => setPanel(panel === "filters" ? null : "filters")}
+              >
+                <span className="tag">filter · sort</span>
+                <span className="text-[10px] text-muted-foreground">
+                  {nodes.length}n / {edges.length}e
+                </span>
+              </button>
+              {panel === "filters" && (
+                <div className="max-h-[24rem] overflow-y-auto no-scrollbar">{filterFields}</div>
+              )}
+            </div>
+            {!panel && (
+              <button className="plate h-9 px-3 tag hover:border-foreground/40" onClick={() => setPanel("findings")}>
+                findings
+              </button>
+            )}
+          </div>
+
+          {answerCard}
+          {askBar}
+
+        </footer>
+      )}
 
       <p className="pointer-events-none absolute inset-x-0 bottom-1 mx-auto hidden max-w-2xl text-center text-[9px] text-muted-foreground/70 2xl:block">
         {snapshot.disclosure}
