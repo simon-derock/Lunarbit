@@ -679,3 +679,38 @@ def test_private_answer_uses_the_same_bearer_security_boundary() -> None:
 
     assert missing.status_code == 401
     assert wrong.status_code == 403
+
+
+def test_interactive_api_docs_are_not_served() -> None:
+    client = _client()
+    assert client.get("/docs").status_code == 404
+    assert client.get("/redoc").status_code == 404
+    # the release audit reads the route list to prove no private route is mounted
+    assert client.get("/openapi.json").status_code == 200
+
+
+def test_rate_limits_follow_the_visitor_named_by_the_signed_proxy() -> None:
+    from lunarbit.guardrails import InMemoryRateLimiter
+
+    secret = "proxy-secret-proxy-secret-proxy-se"
+    client = TestClient(
+        create_app(
+            public_rate_limiter=InMemoryRateLimiter(limit=1, window_seconds=60),
+            trusted_proxy_secret=secret,
+        )
+    )
+
+    def visit(ip: str, signature: str | None) -> int:
+        headers = {"X-Lunarbit-Client-IP": ip}
+        if signature is not None:
+            headers["X-Lunarbit-Proxy-Secret"] = signature
+        return client.get("/v1/public/snapshot", headers=headers).status_code
+
+    # two visitors behind the same proxy keep separate allowances
+    assert visit("203.0.113.1", secret) == 200
+    assert visit("203.0.113.2", secret) == 200
+    assert visit("203.0.113.1", secret) == 429
+    # an unsigned or wrongly signed claim is ignored: the caller is the connecting address
+    assert visit("203.0.113.3", None) == 200
+    assert visit("203.0.113.4", "wrong") == 429
+    assert visit("not-an-address", secret) == 429

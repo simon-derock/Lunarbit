@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   fetchPublicMerchantNeighborhood,
   fetchPublicSnapshot,
+  fetchShowcaseAnswer,
   mapPublicSnapshot,
   parseSseFrame,
   resumeReviewedChat,
@@ -72,6 +73,26 @@ describe("public snapshot adapter", () => {
     } finally {
       fetchMock.mockRestore();
       vi.unstubAllGlobals();
+    }
+  });
+
+  it("asks the reviewed public showcase, never the private chat", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ status: "abstained", plan: {}, answer: null, limitations: ["reviewed only"] }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+    try {
+      const result = await fetchShowcaseAnswer("Did discounts offset delivery fees?");
+      expect(result.status).toBe("abstained");
+      expect(result.limitations).toEqual(["reviewed only"]);
+      const [url, init] = fetchMock.mock.calls[0]!;
+      expect(url).toBe("/api/public/showcase-answer");
+      expect(init?.method).toBe("POST");
+      expect(JSON.parse(String(init?.body))).toEqual({ question: "Did discounts offset delivery fees?" });
+    } finally {
+      fetchMock.mockRestore();
     }
   });
 

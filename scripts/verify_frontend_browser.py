@@ -7,12 +7,15 @@ toolbar on desktop and phones, menu containment, the compact (phone and
 tablet) chrome and its sheets, a still document, touch-safe chrome, ambient
 motion that never repaints the screen, a still graph under reduced motion,
 taps and clicks that land on the node drawn under them, a failed load that
-can be retried, and (optionally) the streamed Ask path.
+can be retried, a public Ask that never calls the private chat, graph text
+that never becomes HTML, a canvas capped at 2x, and (optionally) the
+streamed private Ask path.
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 import math
 import re
 import sys
@@ -635,6 +638,99 @@ def _check_failure_state(browser: Any, url: str) -> None:
         context.close()
 
 
+def _check_public_ask(page: Any) -> None:
+    """The public console answers from the reviewed showcase and never calls the private chat."""
+    _open_at(page, 1440, 900)
+    private: list[str] = []
+
+    def note(request: Any) -> None:
+        if "/api/private/" in request.url:
+            private.append(request.url)
+
+    page.on("request", note)
+    try:
+        ask = page.get_by_label("Ask Lunarbit")
+        answer = page.locator(".ask-answer")
+        ask.fill("Did discounts offset platform and delivery fees?")
+        with page.expect_response(lambda reply: reply.url.endswith("/showcase-answer")):
+            ask.press("Enter")
+        answer.wait_for(state="visible", timeout=5_000)
+        _assert(
+            "offset" in answer.inner_text().lower(), "the reviewed showcase answer is not shown"
+        )
+        ask.fill("What did I order last Friday?")
+        with page.expect_response(lambda reply: reply.url.endswith("/showcase-answer")):
+            ask.press("Enter")
+        page.wait_for_timeout(300)
+        _assert(
+            "abstain" in answer.inner_text().lower(),
+            "an unreviewed question did not abstain in view",
+        )
+        _assert(not private, f"the public console called the private chat: {private[:2]}")
+    finally:
+        page.remove_listener("request", note)
+
+
+def _check_graph_text_is_inert(browser: Any, url: str) -> None:
+    """Graph data is shown as text: markup inside a label never reaches the page as HTML."""
+    context = browser.new_context(viewport={"width": 1440, "height": 900})
+    try:
+        page = context.new_page()
+        payload = page.request.get(url.rstrip("/") + "/api/public/snapshot").json()
+        hostile = '<img src="x" onerror="window.__lunarbitInjected = 1">'
+        for node in payload["nodes"]:
+            node["title"] = hostile + node["title"]
+            node["subtitle"] = hostile
+        body = json.dumps(payload)
+        page.route(
+            "**/snapshot",
+            lambda route: route.fulfill(status=200, content_type="application/json", body=body),
+        )
+        page.goto(url, wait_until="domcontentloaded")
+        _wait_for_graph(page)
+        page.wait_for_timeout(2_500)
+        # hover across the stage, then open a node, so every place a label is shown renders one
+        for x in range(520, 921, 40):
+            for y in (360, 450, 540):
+                page.mouse.move(x, y)
+                page.wait_for_timeout(15)
+        _find_node(page, lambda px, py: page.mouse.click(px, py), compact=False)
+        injected = page.evaluate(
+            """() => Boolean(window.__lunarbitInjected) ||
+            document.querySelectorAll('img[src="x"]').length > 0"""
+        )
+        _assert(not injected, "graph text was rendered as HTML")
+    finally:
+        context.close()
+
+
+def _check_canvas_resolution(browser: Any, url: str) -> None:
+    """A 3x phone gets a graph canvas at most twice its CSS size.
+
+    Past 2x a canvas holds more than twice the pixels of a 2x one, in memory and on every frame,
+    for a difference the eye does not see in lines this fine.
+    """
+    context = browser.new_context(
+        viewport={"width": 390, "height": 844},
+        device_scale_factor=3,
+        is_mobile=True,
+        has_touch=True,
+    )
+    try:
+        page = context.new_page()
+        page.goto(url, wait_until="domcontentloaded")
+        _wait_for_graph(page)
+        ratio = page.evaluate(
+            """() => {
+              const canvas = document.querySelector('canvas');
+              return canvas.width / canvas.clientWidth;
+            }"""
+        )
+        _assert(ratio <= 2.01, f"the graph canvas renders at {ratio:.2f}x on a 3x phone")
+    finally:
+        context.close()
+
+
 def _check_streamed_chat(page: Any, question: str) -> None:
     ask = page.get_by_label("Ask Lunarbit")
     ask.fill(question)
@@ -680,6 +776,9 @@ def run(config: BrowserConfig) -> int:
                 _check_reduced_motion(browser, config.url)
                 _check_touch_chrome(browser, config.url)
                 _check_failure_state(browser, config.url)
+                _check_public_ask(page)
+                _check_graph_text_is_inert(browser, config.url)
+                _check_canvas_resolution(browser, config.url)
                 if config.chat_question:
                     _check_streamed_chat(page, config.chat_question)
             finally:
@@ -694,7 +793,7 @@ def run(config: BrowserConfig) -> int:
     print(
         "PASS: graph shell, floating toolbar, menu containment, compact chrome and sheets, "
         "still document, touch-safe chrome, composited motion, reduced motion, taps after pans and "
-        "shaky taps, retry after a failed load"
+        "shaky taps, retry after a failed load, public Ask, inert graph text, canvas resolution"
     )
     if config.chat_question:
         print("PASS: streamed Ask answer contract")

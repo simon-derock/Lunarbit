@@ -436,3 +436,89 @@ def test_delivery_mentions_collapse_to_one_pseudonymous_public_node() -> None:
     assert people[0].title.startswith("Delivery participant ")
     assert len([edge for edge in snapshot.edges if edge.relationship == "DELIVERED_BY"]) == 2
     assert_public_payload(snapshot.model_dump(mode="json"))
+
+
+def _person_snapshot(*rows: dict[str, object]):
+    from lunarbit.public_projection import NavigationSnapshotSource
+
+    class Reader:
+        def navigation_nodes(self, *, per_class):
+            return (
+                {
+                    "canonical_id": "order:one",
+                    "labels": ["LunarbitNode", "Order"],
+                    "platform": "swiggy",
+                },
+                *rows,
+            )
+
+        def navigation_relationships(self, *, canonical_ids, limit):
+            return tuple(
+                {
+                    "source_id": "order:one",
+                    "target_id": row["canonical_id"],
+                    "relationship": "DELIVERED_BY",
+                }
+                for row in rows
+            )
+
+        def graph_totals(self):
+            return (1 + len(rows), len(rows))
+
+    snapshot = NavigationSnapshotSource(Reader(), per_class=10, relationship_limit=10).snapshot()
+    return [node for node in snapshot.nodes if node.label.value == "Person"]
+
+
+def test_delivery_aliases_cannot_be_recomputed_from_a_name(monkeypatch) -> None:
+    """The stored alias is an unkeyed hash of the courier's name, reversible with a name list."""
+    from lunarbit.delivery_identity import delivery_public_id
+
+    monkeypatch.setenv("LUNARBIT_PUBLIC_ALIAS_KEY", "k" * 40)
+    unkeyed = delivery_public_id("courier alpha")
+    (person,) = _person_snapshot(
+        {
+            "canonical_id": "person:one",
+            "labels": ["LunarbitNode", "PersonIdentity"],
+            "public_id": unkeyed,
+            "public_label": f"Delivery participant {unkeyed}",
+        }
+    )
+    assert unkeyed not in person.id
+    assert unkeyed not in person.title
+    assert unkeyed not in str(person.properties)
+    assert person.title.startswith("Delivery participant ")
+
+
+def test_delivery_aliases_follow_the_server_key(monkeypatch) -> None:
+    row = {
+        "canonical_id": "person:one",
+        "labels": ["LunarbitNode", "PersonMention"],
+        "normalized_value_private": "courier alpha",
+    }
+    monkeypatch.setenv("LUNARBIT_PUBLIC_ALIAS_KEY", "a" * 40)
+    first = _person_snapshot(row)[0].id
+    assert _person_snapshot(row)[0].id == first
+    monkeypatch.setenv("LUNARBIT_PUBLIC_ALIAS_KEY", "b" * 40)
+    assert _person_snapshot(row)[0].id != first
+
+
+def test_a_delivery_mention_and_its_identity_share_one_alias(monkeypatch) -> None:
+    from lunarbit.delivery_identity import delivery_public_id
+
+    monkeypatch.setenv("LUNARBIT_PUBLIC_ALIAS_KEY", "c" * 40)
+    mention = _person_snapshot(
+        {
+            "canonical_id": "mention:one",
+            "labels": ["LunarbitNode", "PersonMention"],
+            "normalized_value_private": "courier alpha",
+        }
+    )[0]
+    identity = _person_snapshot(
+        {
+            "canonical_id": "person:one",
+            "labels": ["LunarbitNode", "PersonIdentity"],
+            "public_id": delivery_public_id("courier alpha"),
+        }
+    )[0]
+    assert mention.id == identity.id
+    assert mention.title == identity.title
