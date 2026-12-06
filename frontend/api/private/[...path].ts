@@ -1,30 +1,39 @@
-interface VercelRequest {
-  method?: string;
-  query: Record<string, string | string[] | undefined>;
-  body?: unknown;
-  headers: Record<string, string | undefined>;
-  url?: string;
-}
+// Server-side proxy for the private chat. The bearer token stays in the server runtime.
+//
+// Private chat answers from personal records, so the public site leaves this proxy closed: it
+// exists only where a private, access-controlled deployment sets LUNARBIT_PRIVATE_PROXY=enabled.
+// Even then it forwards just the three routes the console uses, each with its own method. Every
+// refused request gets the same 404, so the proxy reveals nothing about what lies behind it.
+import {
+  MAX_REQUEST_BYTES,
+  apiOrigin,
+  reject,
+  relay,
+  routeSegments,
+  visitorHeaders,
+  type PublicProxyRequest as VercelRequest,
+  type PublicProxyResponse as VercelResponse,
+} from "../_public-proxy";
 
-interface VercelResponse {
-  status(code: number): VercelResponse;
-  json(body: unknown): void;
-  setHeader(name: string, value: string): void;
-  write(chunk: Uint8Array): void;
-  end(): void;
-}
+const SESSION = /^session:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
-const ALLOWED_METHODS = new Set(["GET", "POST"]);
-const MAX_REQUEST_BYTES = 64 * 1024;
-
-function reject(response: VercelResponse, status: number, message: string): void {
-  response.status(status).json({ error: message });
+function consoleRoute(method: string, segments: string[]): boolean {
+  const [area, session, ...rest] = segments;
+  if (area !== "chat" || !session) return false;
+  if (segments.length === 2) return session === "stream" && method === "POST";
+  if (!SESSION.test(session)) return false;
+  if (rest.length === 1 && rest[0] === "history") return method === "GET";
+  return rest.length === 2 && rest[0] === "review" && rest[1] === "resume" && method === "POST";
 }
 
 export default async function handler(request: VercelRequest, response: VercelResponse): Promise<void> {
-  if (!ALLOWED_METHODS.has(request.method ?? "")) {
-    response.setHeader("Allow", "GET, POST");
-    reject(response, 405, "method not allowed");
+  const segments = routeSegments(request);
+  if (
+    process.env.LUNARBIT_PRIVATE_PROXY !== "enabled" ||
+    !segments ||
+    !consoleRoute(request.method ?? "", segments)
+  ) {
+    reject(response, 404, "not found");
     return;
   }
   const contentLength = Number(request.headers["content-length"] ?? 0);
@@ -32,38 +41,15 @@ export default async function handler(request: VercelRequest, response: VercelRe
     reject(response, 413, "request body exceeds the configured limit");
     return;
   }
-
-  const apiOrigin = process.env.LUNARBIT_API_URL?.replace(/\/$/, "");
+  const origin = apiOrigin();
   const token = process.env.LUNARBIT_PRIVATE_API_TOKEN;
-  if (!apiOrigin || !token) {
+  if (!origin || !token) {
     reject(response, 503, "private API proxy is not configured");
     return;
   }
 
-  const rawPath = request.query.path instanceof Array ? request.query.path.join("/") : request.query.path ?? "";
-  const pathSegments = rawPath.split("/");
-  if (
-    pathSegments.some(
-      (segment) => !segment || segment === "." || segment === ".." || !/^[A-Za-z0-9._~:%-]+$/.test(segment),
-    )
-  ) {
-    reject(response, 400, "invalid private API path");
-    return;
-  }
-
-  let target: URL;
-  try {
-    target = new URL(`/v1/private/${pathSegments.join("/")}`, apiOrigin);
-    if (!/[a-z]+:$/i.test(target.protocol) || !["http:", "https:"].includes(target.protocol)) {
-      reject(response, 503, "private API proxy is not configured");
-      return;
-    }
-    if (request.url?.includes("?")) target.search = request.url.slice(request.url.indexOf("?"));
-  } catch {
-    reject(response, 503, "private API proxy is not configured");
-    return;
-  }
-
+  // the visitor's query string is never passed on: no console route takes one
+  const target = new URL(`/v1/private/${segments.map(encodeURIComponent).join("/")}`, origin);
   const body = request.method === "POST" ? JSON.stringify(request.body ?? {}) : undefined;
   let upstream: globalThis.Response;
   try {
@@ -72,6 +58,7 @@ export default async function handler(request: VercelRequest, response: VercelRe
       headers: {
         Accept: request.headers.accept ?? "application/json",
         ...(body ? { "Content-Type": "application/json" } : {}),
+        ...visitorHeaders(request),
         Authorization: `Bearer ${token}`,
       },
       body,
@@ -80,23 +67,5 @@ export default async function handler(request: VercelRequest, response: VercelRe
     reject(response, 502, "private API is unavailable");
     return;
   }
-
-  response.status(upstream.status);
-  response.setHeader("Cache-Control", "no-store");
-  response.setHeader("Content-Type", upstream.headers.get("content-type") ?? "application/json");
-  if (!upstream.body) {
-    response.end();
-    return;
-  }
-  const reader = upstream.body.getReader();
-  try {
-    while (true) {
-      const chunk = await reader.read();
-      if (chunk.done) break;
-      response.write(Buffer.from(chunk.value));
-    }
-  } finally {
-    reader.releaseLock();
-    response.end();
-  }
+  await relay(upstream, response);
 }
