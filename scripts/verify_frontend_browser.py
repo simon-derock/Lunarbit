@@ -5,9 +5,9 @@ Playwright and a live API, while ordinary Python contract jobs do not need a
 browser binary.  It checks the user-visible graph shell, the floating
 toolbar on desktop and phones, menu containment, the compact (phone and
 tablet) chrome and its sheets, a still document, touch-safe chrome, ambient
-motion that never repaints the screen, taps and clicks that land on the node
-drawn under them, a failed load that can be retried, and (optionally) the
-streamed Ask path.
+motion that never repaints the screen, a still graph under reduced motion,
+taps and clicks that land on the node drawn under them, a failed load that
+can be retried, and (optionally) the streamed Ask path.
 """
 
 from __future__ import annotations
@@ -347,6 +347,27 @@ _REPAINTING_ANIMATIONS = """() => {
     .filter((property) => !composited.has(property));
 }"""
 
+# How many samples of the graph canvas change over half a second, read at a small size.
+_CANVAS_CHANGES = """async () => {
+  const canvas = document.querySelector('canvas');
+  const grab = () => {
+    const copy = document.createElement('canvas');
+    copy.width = 360;
+    copy.height = 225;
+    const context = copy.getContext('2d');
+    context.drawImage(canvas, 0, 0, copy.width, copy.height);
+    return context.getImageData(0, 0, copy.width, copy.height).data;
+  };
+  const before = grab();
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  const after = grab();
+  let changed = 0;
+  for (let index = 0; index < before.length; index += 1) {
+    if (before[index] !== after[index]) changed += 1;
+  }
+  return changed;
+}"""
+
 # A node's details: the inspector plate on desktop, the node sheet on a phone.
 _NODE_TAG = re.compile(r"^node ·", re.IGNORECASE)
 
@@ -448,6 +469,35 @@ def _check_ambient_motion(page: Any) -> None:
             repainting[option.locator(".menu-option-name").inner_text()] = found
     page.keyboard.press("Escape")
     _assert(not repainting, f"theme animations repaint the screen every frame: {repainting}")
+
+
+def _check_reduced_motion(browser: Any, url: str) -> None:
+    """Asked for reduced motion, the graph holds still once placed and the camera never glides."""
+    context = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce")
+    try:
+        page = context.new_page()
+        page.goto(url, wait_until="domcontentloaded")
+        _wait_for_graph(page)
+        _tool(page, "style").click()
+        options = page.locator("[data-menu]").get_by_role("menuitemradio")
+        moving: list[str] = []
+        for index in range(options.count()):
+            option = options.nth(index)
+            option.click()
+            page.wait_for_timeout(2_500)  # the new layout lands and the engine cools
+            if page.evaluate(_CANVAS_CHANGES):
+                moving.append(option.locator(".menu-option-name").inner_text())
+        page.keyboard.press("Escape")
+        _assert(not moving, f"with reduced motion asked for, these styles keep moving: {moving}")
+        # hiding a side plate reframes the graph at once instead of gliding into the space
+        _tool(page, "metrics").click()
+        page.wait_for_timeout(150)
+        _assert(
+            not page.evaluate(_CANVAS_CHANGES),
+            "with reduced motion asked for, the camera glides when a plate closes",
+        )
+    finally:
+        context.close()
 
 
 def _check_click_after_pan(page: Any) -> None:
@@ -556,6 +606,8 @@ def _check_failure_state(browser: Any, url: str) -> None:
         page.goto(url, wait_until="domcontentloaded")
         notice = page.get_by_text("live graph unavailable", exact=False)
         notice.wait_for(state="visible", timeout=15_000)
+        empty = page.locator(".plate:visible").count()
+        _assert(not empty, f"the empty stage shows {empty} empty side plates")
         _assert(
             "fastapi" not in page.inner_text("main").lower(),
             "the failure state tells visitors to start a server",
@@ -625,6 +677,7 @@ def run(config: BrowserConfig) -> int:
                 _check_ambient_motion(page)
                 _check_click_after_pan(page)
                 _check_shaky_tap(browser, config.url)
+                _check_reduced_motion(browser, config.url)
                 _check_touch_chrome(browser, config.url)
                 _check_failure_state(browser, config.url)
                 if config.chat_question:
@@ -640,8 +693,8 @@ def run(config: BrowserConfig) -> int:
         return 1
     print(
         "PASS: graph shell, floating toolbar, menu containment, compact chrome and sheets, "
-        "still document, touch-safe chrome, composited motion, taps after pans and shaky taps, "
-        "retry after a failed load"
+        "still document, touch-safe chrome, composited motion, reduced motion, taps after pans and "
+        "shaky taps, retry after a failed load"
     )
     if config.chat_question:
         print("PASS: streamed Ask answer contract")
