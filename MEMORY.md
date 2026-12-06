@@ -3,11 +3,11 @@
 ## Session handoff
 
 - Last updated: 2026-12-06
-- Active phase: Product hardening. The stellium formation-engine port into `/frontend` is complete (worker-settled layout with one shared physics definition, core-first bloom intro, chrome-aware camera framing, per-graph label work); Lunarbit's styles, themes, and the Cortex/Cerise default are unchanged. Next: the graph restore target and the owner decisions under Blocked.
+- Active phase: Product hardening. The stellium formation-engine port into `/frontend` is complete (worker-settled layout with one shared physics definition, core-first bloom intro, chrome-aware camera framing, per-graph label work); Lunarbit's styles, themes, and the Cortex/Cerise default are unchanged. Phones and tablets below 1024 px now get a compact console (see the 2026-12-06 decision); the desktop console is unchanged. Next: the graph restore target and the owner decisions under Blocked.
 - Current branch: `main`, pushed to `origin/main` (`https://github.com/simon-derock/Lunarbit.git`, public).
 - Workspace: a fresh clone made on 2026-10-06. The earlier checkout, its private `data/` corpus, and its processed archives no longer exist; Git history is complete.
-- Last verified implementation commit: `6fbd4fe` (`perf(frontend): build label neighbours once per graph and measure each label once`).
-- Last passing local checks (2026-12-06, Python 3.12.3, Node 22.18): `uv lock --check`, Ruff format/lint, strict MyPy across 45 modules, 394 Python tests with the CI flags, repository hygiene, 55 frontend Vitest tests, TypeScript/Vite production build, the private-key marker scan of `frontend/dist`, and `scripts/verify_frontend_browser.py --strict` against the local graph (run on the installed Chrome).
+- Last verified implementation commit: `39be878` (`feat(frontend): give phones and tablets an aligned compact console`).
+- Last passing local checks (2026-12-06, Python 3.12.3, Node 22.18): `uv lock --check`, Ruff format/lint, strict MyPy across 45 modules, 394 Python tests with the CI flags, repository hygiene, 60 frontend Vitest tests, TypeScript/Vite production build, the private-key marker scan of `frontend/dist`, and `scripts/verify_frontend_browser.py --strict` against the local graph, including the compact chrome and sheet checks (run on the installed Chrome).
 - Live checks: Aura checks are not runnable (see Blocked). A local Neo4j restored from the export serves the public projection for browser checks (see Local graph).
 - Earlier sessions: the agent transcripts that produced commits up to `c1fe79f` (2026-10-06) were lost. The 2026-10-05 parallel security audits landed as `1787d7c`..`c1fe79f`; their full reports did not survive.
 
@@ -19,10 +19,10 @@
   - Resolution and finance: 139 platform-scoped merchants (102 canonical identities after the 2026-09-13 migration), 423 provisional outlets, 320 item observations, 5,199 Decimal money components, and 256 scoped reconciliations (57 exact, 199 explicit conflicts).
   - Graph and retrieval: temporal economic graph; exact + Lucene + Cohere `embed-v4.0` 1536-d HNSW + RRF + graph expansion + rerank, with citation verification and abstention.
   - Runtime: LangGraph workflow with SQLite checkpoints, authenticated SSE chat, HITL review/resume (graph writes disabled by design), and a separate public-only API process.
-  - Frontend: `/frontend` React 19/Vite 7 graph console with same-origin proxies and a CSP; 19 visual styles, 5 formations, and the curated themes.
+  - Frontend: `/frontend` React 19/Vite 7 graph console with same-origin proxies and a CSP; 19 visual styles, 5 formations, and the curated themes; a compact console for phones and tablets below 1024 px.
   - Release automation: CI (Python contracts, frontend build, public container boundary with a Playwright responsive smoke against a synthetic graph), CodeQL, dependency review, immutable action pins, and strict checkpoint deserialization.
   - Owner-approved Aura correction (2026-10-05): 70 misassigned direct `ORDERED_FROM` links replaced from a reviewed plan, with a private backup; governed merchant ranking covers 421 orders across 108 restaurants.
-- In progress: nothing mid-flight. The formation-engine port landed as `309357d`..`6fbd4fe` (see the 2026-12-06 decisions); a duplicate `ORDERED_FROM` filter row found while checking it was fixed in `0b99af4`.
+- In progress: nothing mid-flight. The formation-engine port landed as `309357d`..`6fbd4fe` and the compact console as `dc77afc`..`39be878` (see the 2026-12-06 decisions). Fixed on the way: a duplicate `ORDERED_FROM` filter row (`0b99af4`) and a crash that unmounted the console whenever an edge was clicked, on every screen size (`c955556`).
 - Local graph (2026-12-06): container `lunarbit-restore-neo4j` (digest-pinned `neo4j:5.26-community` as in CI, bound to 127.0.0.1:7474/7687) on the new volume `lunarbit_restore_neo4j_data`, restored from `database/data/` with the runbook's schema, node and relationship steps: exactly 54,094 nodes and 86,172 relationships. The Cohere vectors were not loaded. Its password is a throwaway kept outside the repository; recreate the container from the export if it is lost. The older volume `lunarbit_neo4j_data` (2026-08-11) is untouched. The public projection through the Vite proxy returns 344 nodes and 83 edges.
 - Blocked:
   - The Aura instance and its credentials were lost in October 2026. On 2026-10-08 the full graph was exported into the private, ignored `database/` folder (54,094 nodes, 86,172 relationships, 24,675 Cohere 1536-d vectors, and the schema; duplicate in `recover/`). `database/SCHEMA_AND_RESTORE.md` is the restore runbook. Until a new instance is restored and the `production` environment secrets are replaced, Live Aura Smoke fails on every push that touches its watched paths (`src/**`, `pyproject.toml`, `uv.lock`, the API image).
@@ -74,7 +74,7 @@ Copy the XML below as initialization context when handing Lunarbit to another co
   <verification>
     <toolchain>Python 3.12 (uv sync --locked --python 3.12 --extra dev --extra api --extra graph --extra agent); Node 22 for /frontend (the system Node 18 is too old for Vite 7 and Vitest 4).</toolchain>
     <commands>uv lock --check; .venv/bin/ruff format --check src scripts tests; .venv/bin/ruff check src scripts tests; .venv/bin/mypy --strict --no-incremental src; PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 LANGGRAPH_STRICT_MSGPACK=true .venv/bin/pytest -p pytest_timeout -q -x --timeout=60; .venv/bin/python scripts/verify_repository_hygiene.py; cd frontend &amp;&amp; npm test -- --run &amp;&amp; npm run build</commands>
-    <expected>All gates clean: 394 Python tests and 55 frontend tests passing, and a successful TypeScript/Vite production build.</expected>
+    <expected>All gates clean: 394 Python tests and 60 frontend tests passing, and a successful TypeScript/Vite production build.</expected>
     <review>Run git diff --check, inspect the staged diff, and confirm no private paths or credentials before every commit.</review>
   </verification>
   <git>
@@ -104,6 +104,15 @@ Copy the XML below as initialization context when handing Lunarbit to another co
 7. Complete the cloud release rehearsal (secrets, durable session volume, HTTPS/CORS, monitoring, backups, rollback) and publish, recording the image digest and schema/index versions.
 
 ## Decisions — append-only, newest first
+
+### 2026-12-06 — Give phones and tablets a compact console between two rails
+
+- Decision: Below 1024 px (Tailwind `lg`, read with `useMediaQuery` so pinch zoom cannot flip it) the console renders a compact layout. A header rail holds view, style and theme as equal cells under the wordmark and repo link; its menus hang edge to edge from the rail down to the dock. A dock rail opens filters, findings and metrics; one sheet at a time rises between the rails, and a picked node or relationship takes the sheet. The Ask bar has a 16 px input and a flush submit cell; a merchant neighbourhood shows as a strip under the header rail. Portrait phones stack each rail full width; landscape phones and small tablets keep the header on one row and set the sheet beside the graph (`panelsBeside`). Desktop markup comes from the same fragments and is unchanged.
+- Rationale: The old phone layout was desktop plates patched at 560 px: controls ran off 320 px screens, menu values were cut to a letter, the selection card overlapped the dock, the Ask input zoomed iOS on focus, findings and metrics were unreachable below 1024 px, and nothing showed for a selection between 801 and 1023 px.
+- Alternatives rejected: Restyling the 560 px patches (the 801-1023 px gap and the missing panels remain); a floating bottom sheet over the dock (it overlapped the controls it belongs to); stellium's fixed-width menus (a desktop identity change the owner has not asked for).
+- Files/contracts affected: `frontend/index.tsx`, `frontend/styles.css`, `frontend/viewport.ts` (`useMediaQuery`), `frontend/camera.ts` (`panelsBeside`), `scripts/verify_frontend_browser.py` (compact chrome and sheet checks, also run in CI).
+- Validation performed: 60 frontend tests; the browser verifier at 390, 320, 844x390 and 900x1200 (shared rail edges, even gutters, 44 px targets, 16 px input, no clipping, sheets between the rails); Chrome captures of every state against the restored graph with no console errors; desktop screenshots match the previous build pixel for pixel at 1440x900 and 1280x720, and at 1024x768 apart from one antialiased panel-edge row (1/255) with identical boxes.
+- Revisit trigger: The desktop console changes its plates, a new panel needs a compact home, or readers ask for a draggable sheet.
 
 ### 2026-12-06 — Frame formations clear of the console chrome
 
@@ -230,6 +239,8 @@ Settled decisions moved verbatim to [`docs/adr/decision-log.md`](docs/adr/decisi
 - Do not rerun pipeline scripts that read `data/`; the private corpus no longer exists. Restore the graph from the export.
 - Do not treat a failing Live Aura Smoke as a code regression until the graph is restored and the `production` secrets are replaced.
 - Do not refit the graph camera on timers while a simulation cools; frame the settled positions once and glide only when the stage changes.
+- Do not hand a clicked canvas link to React as is: the engine swaps its ends for node objects. Map it back with `plainEdge`.
+- Public "Merchant alias" nodes (type `Merchant`) return 404 `public merchant was not found` from the neighbourhood endpoint, so tapping one shows "neighborhood unavailable" (dismissable on compact screens). Fix it in the projection or the frontend's merchant check, not by hiding the error.
 
 ## Open questions
 
@@ -237,7 +248,7 @@ Settled decisions moved verbatim to [`docs/adr/decision-log.md`](docs/adr/decisi
 - Should reviewed public fixtures be synthetic, manually redacted, or a combination of both?
 - Should the local `stash@{0}` (the 2026-10-06 edit that deleted nine passing deployment-security test cases) be dropped? HEAD's 34 cases pass and remain authoritative.
 - Should the restored graph live in a new Aura instance, as the runbook assumes, or in a self-hosted Neo4j?
-- Should Lunarbit also adopt stellium's fixed-width menus or its Nova default style? Both change the visual identity and were deliberately left out of the engine port.
+- Should the desktop console also adopt stellium's fixed-width menus or its Nova default style? Both change the visual identity and were deliberately left out of the engine port and the compact console.
 
 ## Important commands
 
