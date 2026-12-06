@@ -3,6 +3,32 @@
 Settled decisions moved out of `MEMORY.md` under `PLAN.md` §25.7. Entries are
 kept verbatim, newest first. `MEMORY.md` keeps recent decisions and links here.
 
+### 2026-10-05 — Order-local evidence and outlet precedence for merchant identity
+
+- Decision: The merchant repair reads evidence only from sources that document exactly one order, treats a unique outlet-path identity as authoritative, reports contradicting order-local evidence as a conflict instead of choosing, and replaces direct links that disagree through reversible `remove_direct`/`add_direct` actions. Governed answer templates reach orders through a scoped `CALL (identity) { direct UNION outlet path }`, so each order counts once per restaurant, and item templates exclude numeric fee artifacts. The audit adds `orders_with_conflicting_merchant_paths`.
+- Rationale: The 2026-09-14 repair read every chunk of two shared Swiggy order-history reports (73 and 32 orders) as each order's evidence; the longest restaurant name in the report won, linking 70 orders from about 30 restaurants directly to Grand Chettinadu Restaurant. Private answers did not see the error only because they ignored direct links, which also hid 26 legitimate direct-only Zomato orders. The public merchant neighborhood did follow the bad links.
+- Alternatives rejected: Trusting text matches over resolved outlets; deleting all direct links (loses the 26 legitimate ones); switching templates to direct links only (fresh builds emit outlet paths only); applying the data correction without a reviewed plan.
+- Files/contracts affected: `scripts/repair_order_merchant_paths.py`, `scripts/audit_graph_integrity.py`, `src/lunarbit/retrieval.py`, and their tests. The delivery-mention template also now filters by name through `WITH ... WHERE`; previously any name returned all four mentions.
+- Validation performed: 381 Python tests, Ruff, strict MyPy; the explicit evidence pattern reaches the same 34,763 order-chunk pairs as before and no order relies only on shared sources; the corrected plan on Aura proposes exactly 70 paired remove/add actions, 0 conflicts, and no identity churn; all 17 governed templates EXPLAIN cleanly on Aura 5.27.
+- Revisit trigger: A source documents several orders but carries row-level order attribution that could safely scope its chunks.
+
+### 2026-10-05 — Enforce immutable workflow pins with a contract test
+
+- Decision: Every workflow `uses:` reference must be a full 40-character commit SHA followed by a `# vX[.Y[.Z]]` comment, or a sha256-pinned `docker://` image; local `./` actions are exempt. `tests/test_deployment_config.py` audits each workflow and carries negative fixtures so the audit cannot silently stop matching.
+- Rationale: Pinning in `87d361d` was a one-time edit; Dependabot and manual edits can reintroduce mutable tags, which are a supply-chain risk.
+- Alternatives rejected: Relying on review discipline; a third-party pin-check action, which would itself need pinning.
+- Validation performed: 365 Python tests pass; temporarily changing one workflow to `actions/checkout@v7` fails the audit.
+- Revisit trigger: GitHub offers enforced immutable action references at the repository level.
+
+### 2026-09-24 — Reconcile HITL and release-gate state
+
+- Decision: Treat authenticated HITL review/resume as implemented and move it out of the pending list; retain graph writes as disabled by design. Keep deployment, deployed-browser E2E, language review, and privacy review as the actual release gates.
+- Rationale: The API review and resume routes, frontend approval control, proxy forwarding test, and live Aura workflow now exercise the complete read-only approval path. The old state entry contradicted executable contracts and made the handoff unreliable.
+- Alternatives rejected: Marking the entire product “production complete” before a real host, durable volume, browser target, and human privacy sign-off exist.
+- Files/contracts affected: `MEMORY.md`, `/v1/private/chat/{session_id}/review`, `/review/resume`, live Aura workflow, frontend review control.
+- Validation performed: 353 Python tests, strict MyPy, frontend Vitest/build, live Aura SSE plus HITL resume smoke, and browser-proxy forwarding tests are recorded above.
+- Revisit trigger: A deployed browser run or security review finds a defect in the approval, persistence, or privacy boundary.
+
 ### 2026-09-03 — Static-host browser security policy
 
 - Added `frontend/vercel.json` with CSP, frame, MIME, referrer, and permissions
