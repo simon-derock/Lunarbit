@@ -5,6 +5,8 @@ import { forceSettings, formForce, gravityForces, type ForceSettings } from "./f
 import { plainEdge, type GraphEdge, type GraphNode, type Palette, type VizProfile } from "./graph";
 import { LABEL_FAMILY, labelNeighbours, labelWidth as measureLabel } from "./labels";
 import { layoutRequest, settle, type LayoutResult } from "./layout";
+import { isTap, linkHitHalfWidth, nodeHitRadius, pickLink, pickNode } from "./pick";
+import { useMediaQuery } from "./viewport";
 
 type Pt = { x: number; y: number };
 type LinkDatum = GraphEdge & { source: GraphNode & Pt; target: GraphNode & Pt };
@@ -76,6 +78,8 @@ function fade(hex: string, alpha: number) {
   const n = parseInt(full, 16);
   return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${alpha})`;
 }
+
+const noop = () => undefined;
 
 function hash(id: string) {
   let h = 2166136261;
@@ -164,7 +168,9 @@ export function GraphSurface({ nodes, edges, palette, viz, selectedId, onSelect,
     for (const node of data.nodes) Object.assign(node, latest.get(node.id));
   }, [nodes, layout, data]);
 
-  const focus = hovered ?? selectedId;
+  // Touch screens have no hover: the selection alone lights a node's neighbourhood.
+  const canHover = useMediaQuery("(hover: hover)");
+  const focus = (canHover ? hovered : null) ?? selectedId;
   const near = useMemo(() => {
     if (!focus) return null;
     const set = new Set<string>([focus]);
@@ -295,6 +301,54 @@ export function GraphSurface({ nodes, edges, palette, viz, selectedId, onSelect,
     });
     return () => cancelAnimationFrame(raf);
   }, [data]);
+
+  /* ---------- taps: what lies under the pointer, read from where the graph is drawn now ---------- */
+  const pickRef = useRef<(event: PointerEvent) => void>(() => undefined);
+  pickRef.current = (event: PointerEvent) => {
+    const fg = fgRef.current;
+    const box = ref.current?.getBoundingClientRect();
+    if (!fg || !box) return;
+    const k = fg.zoom() as number;
+    const at = fg.screen2GraphCoords(event.clientX - box.left, event.clientY - box.top) as Pt;
+    const node = pickNode(data.nodes, at, (n) => nodeHitRadius(n.weight, viz.scale, k, event.pointerType));
+    if (node) {
+      onLinkSelect(null);
+      onSelect(node);
+      return;
+    }
+    const link = pickLink(data.links, at, linkHitHalfWidth(k));
+    onSelect(null);
+    onLinkSelect(link ? plainEdge(link) : null);
+  };
+  useEffect(() => {
+    const stage = ref.current;
+    if (!stage) return;
+    // Presses that start on the graph, by pointer; a second finger makes the gesture a pinch.
+    const presses = new Map<number, Pt>();
+    let pinch = false;
+    const press = (event: PointerEvent) => {
+      if (event.button !== 0) return;
+      presses.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      if (presses.size > 1) pinch = true;
+    };
+    const release = (event: PointerEvent) => {
+      const start = presses.get(event.pointerId);
+      presses.delete(event.pointerId);
+      const pinched = pinch;
+      if (!presses.size) pinch = false;
+      if (!start || pinched || event.type !== "pointerup") return;
+      if (isTap(start, { x: event.clientX, y: event.clientY }, event.pointerType)) pickRef.current(event);
+    };
+    stage.addEventListener("pointerdown", press);
+    // a press can end off the graph, so the release is heard on the window
+    window.addEventListener("pointerup", release);
+    window.addEventListener("pointercancel", release);
+    return () => {
+      stage.removeEventListener("pointerdown", press);
+      window.removeEventListener("pointerup", release);
+      window.removeEventListener("pointercancel", release);
+    };
+  }, [ref]);
 
   const markUser = useCallback(() => {
     if (performance.now() < programmaticUntilRef.current) return;
@@ -1014,38 +1068,29 @@ export function GraphSurface({ nodes, edges, palette, viz, selectedId, onSelect,
             nodeRelSize={6}
             nodeCanvasObject={drawNode as never}
             nodePointerAreaPaint={
+              // the library's own hit map now only drives the hover and the pointer cursor
               ((raw: unknown, color: string, ctx: CanvasRenderingContext2D, scale: number) => {
                 const n = raw as GraphNode & Pt;
-                const zc = Math.min(2.2, Math.max(0.7, 0.8 / (scale || 1)));
-                const hit = Math.max(
-                  14 / (scale || 1),
-                  (2.6 + Math.sqrt(n.weight) * 1.5) * viz.scale * zc * 1.6,
-                );
                 ctx.fillStyle = color;
                 ctx.beginPath();
-                ctx.arc(n.x, n.y, hit, 0, Math.PI * 2);
+                ctx.arc(n.x, n.y, nodeHitRadius(n.weight, viz.scale, scale, "mouse"), 0, Math.PI * 2);
                 ctx.fill();
               }) as never
             }
             onNodeHover={((n: unknown) => setHovered((n as GraphNode | null)?.id ?? null)) as never}
-            onNodeClick={((n: unknown) => {
-              onLinkSelect(null);
-              onSelect(n as GraphNode);
-            }) as never}
+            // Taps are picked from live positions above; these keep the pointer cursor on marks.
+            onNodeClick={noop}
             linkPointerAreaPaint={((raw: unknown, color: string, ctx: CanvasRenderingContext2D, scale: number) => {
               const l = raw as LinkDatum;
               if (!l.source || !l.target) return;
               ctx.strokeStyle = color;
-              ctx.lineWidth = Math.max(12 / (scale || 1), 8);
+              ctx.lineWidth = linkHitHalfWidth(scale) * 2;
               ctx.beginPath();
               ctx.moveTo(l.source.x, l.source.y);
               ctx.lineTo(l.target.x, l.target.y);
               ctx.stroke();
             }) as never}
-            onLinkClick={((l: unknown) => {
-              onSelect(null);
-              onLinkSelect(plainEdge(l as LinkDatum));
-            }) as never}
+            onLinkClick={noop}
             onNodeDrag={((raw: unknown) => {
               userRef.current = true;
               const n = raw as GraphNode & Pt & { fx?: number; fy?: number };
@@ -1061,10 +1106,6 @@ export function GraphSurface({ nodes, edges, palette, viz, selectedId, onSelect,
               n.fy = n.y;
             }) as never}
             onZoom={markUser as never}
-            onBackgroundClick={() => {
-              onSelect(null);
-              onLinkSelect(null);
-            }}
             onRenderFramePre={() => {
               labelGridRef.current.clear();
             }}
