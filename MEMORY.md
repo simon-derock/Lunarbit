@@ -6,9 +6,9 @@
 - Active phase: Product hardening. Current slice: port the stellium graph formation engine into `/frontend` (worker-settled layout with one shared physics definition, core-first bloom intro, panel-aware camera framing, per-graph label neighbours) while keeping Lunarbit's styles, themes, and the Cortex/Cerise default unchanged.
 - Current branch: `main`, pushed to `origin/main` (`https://github.com/simon-derock/Lunarbit.git`, public).
 - Workspace: a fresh clone made on 2026-10-06. The earlier checkout, its private `data/` corpus, and its processed archives no longer exist; Git history is complete.
-- Last verified implementation commit: `71a82f7` (`fix(security): keep private graph exports out of the repository`).
-- Last passing local checks (2026-12-06, Python 3.12.3, Node 22.18): `uv lock --check`, Ruff format/lint, strict MyPy across 45 modules, 394 Python tests with the CI flags, repository hygiene, 20 frontend Vitest tests, TypeScript/Vite production build, and the private-key marker scan of `frontend/dist`.
-- Live checks: not runnable. The Aura instance is lost and no local Neo4j is running (see Blocked).
+- Last verified implementation commit: `8de8e7e` (`feat(frontend): settle formations in a worker and bloom them in from the core`).
+- Last passing local checks (2026-12-06, Python 3.12.3, Node 22.18): `uv lock --check`, Ruff format/lint, strict MyPy across 45 modules, 394 Python tests with the CI flags, repository hygiene, 41 frontend Vitest tests, TypeScript/Vite production build, and the private-key marker scan of `frontend/dist`.
+- Live checks: Aura checks are not runnable (see Blocked). A local Neo4j restored from the export serves the public projection for browser checks (see Local graph).
 - Earlier sessions: the agent transcripts that produced commits up to `c1fe79f` (2026-10-06) were lost. The 2026-10-05 parallel security audits landed as `1787d7c`..`c1fe79f`; their full reports did not survive.
 
 ## Current state
@@ -22,7 +22,8 @@
   - Frontend: `/frontend` React 19/Vite 7 graph console with same-origin proxies and a CSP; 19 visual styles, 5 formations, and the curated themes.
   - Release automation: CI (Python contracts, frontend build, public container boundary with a Playwright responsive smoke against a synthetic graph), CodeQL, dependency review, immutable action pins, and strict checkpoint deserialization.
   - Owner-approved Aura correction (2026-10-05): 70 misassigned direct `ORDERED_FROM` links replaced from a reviewed plan, with a private backup; governed merchant ranking covers 421 orders across 108 restaurants.
-- In progress: the formation-engine port named under Active phase.
+- In progress: the formation-engine port named under Active phase. Landed: one physics definition shared by the live graph and a layout worker (`forces.ts`, `layout.ts`, `layout.worker.ts`), a core-first bloom intro, and one-shot camera framing (`camera.ts`). Remaining: frame the graph clear of the findings plate, metrics ledger, header and dock; build label neighbours once per graph and cache label widths.
+- Local graph (2026-12-06): container `lunarbit-restore-neo4j` (digest-pinned `neo4j:5.26-community` as in CI, bound to 127.0.0.1:7474/7687) on the new volume `lunarbit_restore_neo4j_data`, restored from `database/data/` with the runbook's schema, node and relationship steps: exactly 54,094 nodes and 86,172 relationships. The Cohere vectors were not loaded. Its password is a throwaway kept outside the repository; recreate the container from the export if it is lost. The older volume `lunarbit_neo4j_data` (2026-08-11) is untouched. The public projection through the Vite proxy returns 344 nodes and 83 edges.
 - Blocked:
   - The Aura instance and its credentials were lost in October 2026. On 2026-10-08 the full graph was exported into the private, ignored `database/` folder (54,094 nodes, 86,172 relationships, 24,675 Cohere 1536-d vectors, and the schema; duplicate in `recover/`). `database/SCHEMA_AND_RESTORE.md` is the restore runbook. Until a new instance is restored and the `production` environment secrets are replaced, Live Aura Smoke fails on every push that touches its watched paths (`src/**`, `pyproject.toml`, `uv.lock`, the API image).
   - The graph export is the only remaining copy of the corpus. Scripts that read `data/` cannot be rerun.
@@ -94,7 +95,7 @@ Copy the XML below as initialization context when handing Lunarbit to another co
 
 ## Next actions — ordered
 
-1. Finish the formation-engine port in tested slices and check it in a browser against a local graph (restore the export into a local Neo4j or seed the synthetic CI graph).
+1. Finish the formation-engine port: frame the graph clear of the findings plate, metrics ledger, header and dock (the wide brain and orbit formations currently run under the findings plate on desktop), then build label neighbours once per graph and cache label widths. Check each slice in Chrome against the local graph.
 2. Restore the graph export into a new Aura instance (the owner creates the instance and credentials; follow `database/SCHEMA_AND_RESTORE.md`), replace the `production` environment secrets, then rerun Live Aura Smoke and `scripts/audit_graph_integrity.py`.
 3. Resolve the tracked `samples/` and multi-key runner violation recorded under Blocked.
 4. Triage the 13 open Dependabot PRs. Five are already superseded on `main` (#1 `setup-uv` 7, #2 `actions/checkout` 7, #3 `build-push-action` 7, #4 LangGraph 1.x, #7 Vitest 4); #14 is a `react-force-graph-2d` patch; the rest widen ranges or are majors (#5 neo4j 6, #6 mypy 2, #8 Vite 8, #9 plugin-react 6, #10 TypeScript 7, #15 huggingface-hub 2, #16 Starlette 1.7).
@@ -104,6 +105,15 @@ Copy the XML below as initialization context when handing Lunarbit to another co
 8. Complete the cloud release rehearsal (secrets, durable session volume, HTTPS/CORS, monitoring, backups, rollback) and publish, recording the image digest and schema/index versions.
 
 ## Decisions — append-only, newest first
+
+### 2026-12-06 — Settle formations off the main thread with one physics definition
+
+- Decision: Port the stellium formation engine. `forces.ts` defines the charge, link, centring, gravity and formation springs once; `layout.ts` settles each graph over 300 deterministic ticks in `layout.worker.ts` with those forces; the live engine receives the same forces, starts with nodes pinned at their settled places, blooms them out from the core over 1.5 s, and then releases them. `camera.ts` frames the finished shape once and glides only when the stage changes. Styles, themes, labels, marks and the Cortex/Cerise default are unchanged.
+- Rationale: The old console ran the live simulation from scratch and refitted the camera on timers up to 7.6 s, so formations jumped and stalled while they cooled. A settled layout makes the first frame the finished shape and leaves nothing to drift.
+- Alternatives rejected: Tuning the refit timers; settling on the main thread (a few hundred nodes take tenths of a second); a second physics definition for the worker, which would drift from the live engine; adopting stellium's fixed-width menus and Nova default, which change the visual identity without an owner decision.
+- Files/contracts affected: `frontend/forces.ts`, `frontend/layout.ts`, `frontend/layout.worker.ts`, `frontend/d3-force-3d.d.ts`, `frontend/camera.ts`, `frontend/GraphSurface.tsx`, `frontend/package.json` (`d3-force-3d` direct at the locked 3.0.6), and their Vitest suites.
+- Validation performed: 41 frontend tests (formed styles settle within 0.03 px of their silhouette; the settle is deterministic and finite for all 19 styles), TypeScript/Vite build with a 27 KB worker chunk, and headless Chrome against the restored graph on desktop and phone: no console errors, a pixel-identical canvas from 2.6 s to 8.1 s, reduced motion shows the final shape at once, and style switches swap finished shapes.
+- Revisit trigger: Live projections grow past roughly 2,000 nodes and the 300-tick settle becomes noticeably slow, or the owner chooses a different intro or default style.
 
 ### 2026-12-06 — Resume from Git history and protect the private graph export
 
@@ -211,6 +221,7 @@ Settled decisions moved verbatim to [`docs/adr/decision-log.md`](docs/adr/decisi
 - Do not run `/frontend` with the system Node 18; Vite 7 and Vitest 4 need Node 22 (nvm).
 - Do not rerun pipeline scripts that read `data/`; the private corpus no longer exists. Restore the graph from the export.
 - Do not treat a failing Live Aura Smoke as a code regression until the graph is restored and the `production` secrets are replaced.
+- Do not refit the graph camera on timers while a simulation cools; frame the settled positions once and glide only when the stage changes.
 
 ## Open questions
 
