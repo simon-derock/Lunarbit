@@ -156,6 +156,8 @@ def main() -> int:
                 else DEFAULT_PUBLIC_ORIGINS
             ),
             conversation_store=session_store,
+            # shared with the site's proxy, which names each visitor for the rate limits
+            trusted_proxy_secret=os.environ.get("LUNARBIT_PROXY_SECRET") or None,
         )
         uvicorn.run(app, host=args.host, port=args.port)
     finally:

@@ -60,6 +60,8 @@ def main() -> int:
             public_merchant_neighborhood_source=merchant_neighborhood,
             allowed_origins=allowed_origins,
             include_private_routes=False,
+            # shared with the site's proxy, which names each visitor for the rate limits
+            trusted_proxy_secret=os.environ.get("LUNARBIT_PROXY_SECRET") or None,
         )
         uvicorn.run(app, host=args.host, port=args.port)
     finally:

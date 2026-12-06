@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ipaddress
 import json
 import logging
 from collections.abc import Awaitable, Callable, Generator, Sequence
@@ -235,6 +236,7 @@ def create_app(
     private_workflow: PrivateWorkflowBackend | None = None,
     private_api_token: str | None = None,
     include_private_routes: bool = True,
+    trusted_proxy_secret: str | None = None,
     public_rate_limiter: InMemoryRateLimiter | None = None,
     private_rate_limiter: InMemoryRateLimiter | None = None,
     conversation_store: ConversationStore | SQLiteConversationStore | None = None,
@@ -247,6 +249,9 @@ def create_app(
         title="Lunarbit API",
         summary="Privacy-safe evidence-verifiable commerce GraphRAG",
         version=API_VERSION,
+        # No interactive docs pages; openapi.json stays for the release audit's route check.
+        docs_url=None,
+        redoc_url=None,
     )
     app.add_middleware(
         CORSMiddleware,
@@ -314,9 +319,26 @@ def create_app(
             # Diagnostics must never turn a verified answer into an API error.
             return
 
+    def client_key(request: Request) -> str:
+        """The address a rate limit counts against.
+
+        Behind the site's proxy every request arrives from the proxy, so the proxy names the
+        visitor in a header signed with a shared secret. An unsigned or mis-signed claim, or one
+        that is not an address, is ignored in favour of the connecting address.
+        """
+        connecting = request.client.host if request.client is not None else "unknown"
+        signature = request.headers.get("x-lunarbit-proxy-secret", "")
+        if not trusted_proxy_secret or not compare_digest(
+            signature.encode(), trusted_proxy_secret.encode()
+        ):
+            return connecting
+        try:
+            return str(ipaddress.ip_address(request.headers.get("x-lunarbit-client-ip", "")))
+        except ValueError:
+            return connecting
+
     def enforce_rate_limit(request: Request, limiter: InMemoryRateLimiter) -> None:
-        client_host = request.client.host if request.client is not None else "unknown"
-        decision: RateLimitDecision = limiter.allow(client_host)
+        decision: RateLimitDecision = limiter.allow(client_key(request))
         if not decision.allowed:
             raise HTTPException(
                 status_code=429,
