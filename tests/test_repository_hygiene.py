@@ -66,3 +66,21 @@ def test_repository_hygiene_rejects_conversation_and_checkpoint_databases() -> N
         "local/session.sqlite3-wal",
         "var/conversations.langgraph.sqlite3",
     )
+
+
+def test_repository_hygiene_rejects_private_graph_exports() -> None:
+    prohibited = prohibited_tracked_paths(
+        (
+            "database/data/nodes.json",
+            "database/SCHEMA_AND_RESTORE.md",
+            "recover/aura_export/edges.json",
+            "docs/database.md",
+            "src/lunarbit/graph.py",
+        )
+    )
+
+    assert prohibited == (
+        "database/SCHEMA_AND_RESTORE.md",
+        "database/data/nodes.json",
+        "recover/aura_export/edges.json",
+    )

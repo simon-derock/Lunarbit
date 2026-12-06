@@ -32,6 +32,13 @@ def test_private_source_patterns_are_ignored_by_default() -> None:
     assert ".emv" in ignore_file
 
 
+def test_private_graph_exports_are_ignored_by_default() -> None:
+    ignore_lines = Path(".gitignore").read_text(encoding="utf-8").splitlines()
+
+    assert "/database/" in ignore_lines
+    assert "/recover/" in ignore_lines
+
+
 def test_source_message_repr_hides_private_values() -> None:
     message = SourceMessage(
         message_id="msg_0123456789abcdef",
