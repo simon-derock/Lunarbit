@@ -8,7 +8,10 @@ useful for explaining the architecture without publishing commerce records.
 
 from __future__ import annotations
 
+import hmac
+import os
 import re
+import secrets
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from hashlib import sha256
@@ -583,6 +586,34 @@ def _public_alias(canonical_id: str) -> str:
     return f"pub:node:{alpha_digest}"
 
 
+# One random key per process unless LUNARBIT_PUBLIC_ALIAS_KEY is set. Aliases stay unlinkable either
+# way; configure the key to keep them stable across restarts and replicas.
+_PROCESS_ALIAS_KEY = secrets.token_bytes(32)
+
+
+def _alias_key() -> bytes:
+    configured = os.environ.get("LUNARBIT_PUBLIC_ALIAS_KEY", "")
+    return configured.encode() if len(configured) >= 32 else _PROCESS_ALIAS_KEY
+
+
+def _person_public_id(row: Mapping[str, object]) -> str | None:
+    """A six-digit pseudonym for a delivery participant, keyed with a server-side secret.
+
+    The stored ``public_id`` is an unkeyed hash of the courier's name, so publishing it (or any
+    other unkeyed function of the name) lets anyone with the public code and a list of names
+    reverse it. A mention and its identity share the same seed, so they share one pseudonym.
+    """
+    seed = str(row.get("public_id") or "").strip()
+    if not seed:
+        normalized = row.get("normalized_value_private")
+        if isinstance(normalized, str) and normalized.strip():
+            seed = delivery_public_id(" ".join(normalized.split()).casefold())
+    if not seed:
+        return None
+    digest = hmac.new(_alias_key(), f"lunarbit-person:{seed}".encode(), sha256).digest()
+    return f"{100000 + int.from_bytes(digest[:4], 'big') % 900000:06d}"
+
+
 def _navigation_node(row: Mapping[str, object]) -> PublicNode:
     canonical_id = row.get("canonical_id")
     if not isinstance(canonical_id, str) or not canonical_id:
@@ -623,14 +654,8 @@ def _navigation_node(row: Mapping[str, object]) -> PublicNode:
         title = "Deterministic reconciliation"
         subtitle = str(row.get("status") or "reviewed run")
     elif label is PublicNodeLabel.PERSON:
-        public_id = str(row.get("public_id") or "").strip()
-        if not public_id:
-            normalized = row.get("normalized_value_private")
-            if isinstance(normalized, str) and normalized.strip():
-                public_id = delivery_public_id(normalized)
-        if not public_id:
-            public_id = alias[-6:].upper()
-        title = str(row.get("public_label") or f"Delivery participant {public_id}")
+        public_id = _person_public_id(row) or alias[-6:].upper()
+        title = f"Delivery participant {public_id}"
         subtitle = "Pseudonymous delivery participant"
     else:
         evidence_kind = next(
