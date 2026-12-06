@@ -58,3 +58,6 @@ coverage/
 
 # Profile README is maintained outside the Lunarbit project tree.
 simon-derock/
+
+# OFL fonts used to rebuild the reserve wordmarks (scripts/brand/build_marks.py)
+/scripts/brand/fonts/
