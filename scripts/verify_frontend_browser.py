@@ -169,6 +169,24 @@ def _check_shell(page: Any, config: BrowserConfig) -> None:
     _assert(not missing, f"toolbar tools are missing: {missing}")
 
 
+def _check_wordmark(page: Any) -> None:
+    """The header carries the drawn Lunarbit wordmark, read aloud as "Lunarbit", on every screen."""
+    for width, height in ((1440, 900), (390, 844), (320, 568)):
+        _open_at(page, width, height)
+        mark = page.locator("header").get_by_role("img", name="Lunarbit", exact=True)
+        _assert(mark.count() == 1, f"{width}x{height}: the header shows no Lunarbit wordmark")
+        box = mark.bounding_box()
+        _assert(box is not None, f"{width}x{height}: the wordmark has no layout box")
+        _assert(
+            26 <= box["height"] <= 46,
+            f"{width}x{height}: the wordmark is {box['height']:.0f} px tall, outside 26-46 px",
+        )
+        _assert(
+            box["x"] >= 8 and box["y"] >= 4 and box["x"] + box["width"] <= width / 2,
+            f"{width}x{height}: the wordmark sits outside the header's top-left corner: {box}",
+        )
+
+
 def _check_desktop_bar(page: Any) -> None:
     """A small toolbar and Ask pill float together, centred at the foot of a desktop screen."""
     _open_at(page, 1440, 900)
@@ -809,6 +827,7 @@ def run(config: BrowserConfig) -> int:
             page = browser.new_page(viewport={"width": 1440, "height": 900})
             try:
                 _check_shell(page, config)
+                _check_wordmark(page)
                 _check_desktop_bar(page)
                 _check_mobile_layout(page, config)
                 _check_compact_chrome(page, "iphone", 390, 844)
@@ -839,9 +858,10 @@ def run(config: BrowserConfig) -> int:
             print(f"FAIL: {error}", file=sys.stderr)
         return 1
     print(
-        "PASS: graph shell, floating toolbar, menu containment, compact chrome and sheets, "
-        "still document, touch-safe chrome, composited motion, reduced motion, taps after pans and "
-        "shaky taps, retry after a failed load, public Ask, inert graph text, canvas resolution"
+        "PASS: graph shell, wordmark, floating toolbar, menu containment, compact chrome, "
+        "sheets, still document, touch-safe chrome, composited motion, reduced motion, "
+        "taps after pans and shaky taps, retry after a failed load, public Ask, inert graph "
+        "text, canvas resolution"
     )
     if config.chat_question:
         print("PASS: streamed Ask answer contract")
