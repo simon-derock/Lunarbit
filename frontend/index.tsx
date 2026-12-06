@@ -13,6 +13,7 @@ import {
   type Snapshot,
 } from "./graph";
 import { Icon } from "./icons";
+import { Wordmark } from "./Wordmark";
 import { useMediaQuery, useViewportState } from "./viewport";
 
 const EMPTY_SNAPSHOT: Snapshot = {
@@ -841,17 +842,8 @@ export function Console() {
       <header ref={headerRef} className="pointer-events-none absolute inset-x-0 top-0 flex flex-wrap items-start justify-between gap-2 p-4">
         <div className="brand-row pointer-events-auto flex items-baseline gap-2.5 px-1 pt-1">
           <h1 className="text-foreground">
-            <a
-              href={LUNARBIT_PRODUCT_URL}
-              aria-label="Open Lunarbit project"
-              className='inline-flex items-baseline whitespace-nowrap text-[19px] font-medium leading-none tracking-normal antialiased [font-family:-apple-system,BlinkMacSystemFont,"SF_Pro_Display","Helvetica_Neue",Arial,sans-serif]'
-            >
-              <span className="mr-0 inline-block text-[1.1em] font-semibold leading-none tracking-normal">
-                L
-              </span>
-              <span className="inline-block leading-none tracking-normal">
-                unarbit
-              </span>
+            <a href={LUNARBIT_PRODUCT_URL} aria-label="Open Lunarbit project" className="lunarbit-mark-link">
+              <Wordmark className="lunarbit-mark" />
             </a>
           </h1>
         </div>

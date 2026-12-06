@@ -172,52 +172,9 @@ body {
   }
 }
 
-/* Brandmark — compact title case logotype for the Lunarbit lockup. */
-@utility brandmark {
-  font-family: "Inter", "SF Pro Display", "Helvetica Neue", Arial, sans-serif;
-  font-weight: 650;
-  font-variation-settings: normal;
-  font-synthesis: none;
-  letter-spacing: -0.035em;
-  text-transform: none;
-  line-height: 1;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: subpixel-antialiased;
-}
-.brandmark a { color: inherit; text-decoration: none; }
-.brandmark-initial {
-  display: inline-block;
-  vertical-align: -0.025em;
-  font-size: 20px;
-  font-weight: 750;
-  letter-spacing: -0.055em;
-}
-.brandmark-tail {
-  display: inline-block;
-  vertical-align: baseline;
-  font-size: 17px;
-  font-weight: 600;
-  letter-spacing: -0.035em;
-}
-
-/* Product wordmark — high-contrast display, optical sizing at display grade */
-@utility wordmark {
-  font-family: var(--font-display);
-  font-optical-sizing: auto;
-  font-variation-settings: "opsz" 144, "SOFT" 0, "WONK" 1;
-  font-weight: 380;
-  letter-spacing: -0.035em;
-  line-height: 0.86;
-}
-
-@utility subwordmark {
-  font-family: var(--font-mono);
-  font-size: 8.5px;
-  font-weight: 400;
-  letter-spacing: 0.34em;
-  text-transform: uppercase;
-  color: var(--muted-foreground);
-}
+/* The wordmark: drawn artwork in the theme's ink (frontend/Wordmark.tsx), read aloud as "Lunarbit". */
+.lunarbit-mark-link { display: inline-flex; color: inherit; text-decoration: none; transition: opacity 140ms ease; }
+.lunarbit-mark { display: block; height: 40px; width: auto; }
 
 /* HDR pass — soft luminance lift, vignette and a fine grain over the canvas */
 @utility hdr {
@@ -562,6 +519,7 @@ body {
   .brand-row { flex: 0 0 auto; align-items: center; min-height: 44px; padding: 0; }
   /* a 44 px target around the wordmark */
   .brand-row h1 a { padding-block: 12px; }
+  .lunarbit-mark { height: 34px; }
 
   /* merchant neighbourhood: a status strip under the wordmark */
   .merchant-strip {
@@ -703,7 +661,7 @@ body {
 /* Hover answers a pointer that can hover. A tap leaves :hover on the last control a finger
    touched, which would keep a closed tool looking lit. */
 @media (hover: hover) {
-  .brandmark a:hover,
+  .lunarbit-mark-link:hover { opacity: 0.82; }
   .toolbar-item:hover,
   .merchant-strip-action:hover,
   .sheet-close:hover { color: var(--foreground); }
