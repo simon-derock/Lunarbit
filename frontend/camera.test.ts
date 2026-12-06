@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bloomOrigin, bloomPoint, chromeClearance, frameView, type View } from "./camera";
+import { bloomOrigin, bloomPoint, chromeClearance, frameView, splitDock, type View } from "./camera";
 
 type Pt = { x: number; y: number };
 
@@ -135,5 +135,41 @@ describe("chromeClearance", () => {
       overlays: [box(12, 115, 378, 178), hidden],
     });
     expect(clear).toEqual({ left: 0, right: 0, top: 178, bottom: 114 });
+  });
+});
+
+describe("splitDock", () => {
+  const box = (left: number, top: number, right: number, bottom: number) => ({ left, top, right, bottom });
+  const askBar = box(880, 840, 1424, 884);
+
+  it("keeps only the dock's control row clear on a wide screen", () => {
+    expect(splitDock([box(16, 850, 320, 884), askBar], desktop, true)).toEqual({
+      dock: box(0, 826, 1440, 900),
+      leftPanels: [],
+      rightPanels: [],
+    });
+  });
+
+  it("sets tall dock panels beside the graph on a wide screen", () => {
+    const filters = box(16, 466, 320, 884);
+    const answer = box(880, 600, 1424, 820);
+    expect(splitDock([filters, answer, askBar], desktop, true)).toEqual({
+      dock: box(0, 826, 1440, 900),
+      leftPanels: [filters],
+      rightPanels: [answer],
+    });
+  });
+
+  it("keeps the whole dock below the graph on a narrow screen", () => {
+    const phone = { w: 390, h: 844 };
+    expect(splitDock([box(16, 500, 374, 560), box(16, 570, 374, 614), null], phone, false)).toEqual({
+      dock: box(0, 486, 390, 844),
+      leftPanels: [],
+      rightPanels: [],
+    });
+  });
+
+  it("has no dock to clear when nothing in it is drawn", () => {
+    expect(splitDock([box(0, 0, 0, 0), null], desktop, true)).toEqual({ dock: null, leftPanels: [], rightPanels: [] });
   });
 });
