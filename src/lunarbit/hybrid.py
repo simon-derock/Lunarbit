@@ -7,11 +7,12 @@ from enum import StrEnum
 from hashlib import sha256
 from typing import Protocol, Self
 
-from neo4j import READ_ACCESS, Driver, GraphDatabase
+from neo4j import READ_ACCESS, Driver
 from pydantic import Field
 
 from lunarbit.cohere import EmbedInputType, RerankResult
 from lunarbit.models import ContractModel
+from lunarbit.neo4j_driver import open_service_driver
 from lunarbit.reranking import RerankOutcome, RerankStatus, rerank_fused_candidates
 from lunarbit.retrieval import (
     EvidenceCitation,
@@ -238,9 +239,7 @@ class Neo4jHybridGraph:
         else:
             assert password is not None
             auth = (username, password)
-        driver = GraphDatabase.driver(uri, auth=auth)
-        driver.verify_connectivity()
-        return cls(driver, database=database)
+        return cls(open_service_driver(uri, auth), database=database)
 
     def dense_candidates(self, vector: tuple[float, ...], limit: int) -> tuple[str, ...]:
         with self._driver.session(

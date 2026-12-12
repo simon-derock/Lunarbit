@@ -11,7 +11,7 @@ from pathlib import Path
 import uvicorn
 from dotenv import load_dotenv
 from langgraph.checkpoint.sqlite import SqliteSaver
-from neo4j import Driver, GraphDatabase
+from neo4j import Driver
 
 from lunarbit.api import DEFAULT_PUBLIC_ORIGINS, create_app, parse_public_origins
 from lunarbit.cohere import CohereClient
@@ -19,6 +19,7 @@ from lunarbit.conversation import SQLiteConversationStore
 from lunarbit.deployment_config import DeploymentConfig, validate_deployment_environment
 from lunarbit.hybrid import HybridRetriever, Neo4jHybridGraph
 from lunarbit.langgraph_workflow import GraphRAGWorkflow
+from lunarbit.neo4j_driver import open_service_driver
 from lunarbit.public_projection import (
     MerchantNeighborhoodSource,
     NavigationSnapshotSource,
@@ -65,13 +66,7 @@ def _connect_neo4j(
     username: str | None,
     password: str | None,
 ) -> Driver:
-    driver = GraphDatabase.driver(
-        uri,
-        auth=_neo4j_auth(username, password),
-        max_connection_lifetime=300,
-    )
-    driver.verify_connectivity()
-    return driver
+    return open_service_driver(uri, _neo4j_auth(username, password))
 
 
 def _session_database_path(production_config: DeploymentConfig | None) -> Path | None:

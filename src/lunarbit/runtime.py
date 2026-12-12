@@ -8,11 +8,12 @@ from enum import StrEnum
 from hashlib import sha256
 from typing import Any, Protocol, Self
 
-from neo4j import READ_ACCESS, Driver, GraphDatabase
+from neo4j import READ_ACCESS, Driver
 from pydantic import Field
 
 from lunarbit.agent import QueryDisposition, QueryPlan, build_query_plan
 from lunarbit.models import ContractModel
+from lunarbit.neo4j_driver import open_service_driver
 from lunarbit.retrieval import (
     EvidenceCitation,
     EvidencePack,
@@ -138,9 +139,7 @@ class Neo4jGraphReader:
         else:
             assert password is not None
             auth = (username, password)
-        driver = GraphDatabase.driver(uri, auth=auth)
-        driver.verify_connectivity()
-        return cls(driver, database=database)
+        return cls(open_service_driver(uri, auth), database=database)
 
     def run(self, query: GovernedQuery) -> tuple[Mapping[str, Any], ...]:
         if not query.read_only:

@@ -19,9 +19,10 @@ from threading import Lock
 from time import monotonic
 from typing import Protocol, Self
 
-from neo4j import READ_ACCESS, Driver, GraphDatabase
+from neo4j import READ_ACCESS, Driver
 
 from lunarbit.delivery_identity import delivery_public_id
+from lunarbit.neo4j_driver import open_service_driver
 from lunarbit.public import PublicEdge, PublicMetric, PublicNode, PublicNodeLabel, PublicSnapshot
 
 _RELATIONSHIP = re.compile(r"^[A-Z_]+$")
@@ -278,9 +279,7 @@ class Neo4jAggregateReader:
         else:
             assert password is not None
             auth = (username, password)
-        driver = GraphDatabase.driver(uri, auth=auth)
-        driver.verify_connectivity()
-        return cls(driver, database=database)
+        return cls(open_service_driver(uri, auth), database=database)
 
     def graph_totals(self) -> tuple[int, int]:
         with self._driver.session(
