@@ -6,7 +6,7 @@ import logging
 from collections.abc import Awaitable, Callable, Generator, Sequence
 from secrets import compare_digest
 from time import monotonic, sleep
-from typing import Annotated, Literal, cast
+from typing import Annotated
 from urllib.parse import urlparse
 
 from fastapi import FastAPI, Header, HTTPException, Request
@@ -806,7 +806,7 @@ def create_app(
                 turn_index=turn.turn_index,
                 review_required=turn.review_required,
                 review_reason=turn.review_reason,
-                review_status=cast(Literal["approved", "rejected"], turn.review_status),
+                review_status=turn.review_status,
             )
 
         @app.post(
