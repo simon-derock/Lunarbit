@@ -2,9 +2,9 @@ from __future__ import annotations
 
 from typing import Any
 
-import lunarbit.neo4j_driver as neo4j_driver
 import pytest
 
+import lunarbit.neo4j_driver as neo4j_driver
 from lunarbit.hybrid import Neo4jHybridGraph
 from lunarbit.public_projection import Neo4jAggregateReader
 from lunarbit.runtime import Neo4jGraphReader
