@@ -44,8 +44,9 @@ an unprivileged container user.
   on every restart and differ between replicas.
 - Do not set `COHERE_API_KEY` or `LUNARBIT_PRIVATE_API_TOKEN` on this service.
   The public launcher neither needs nor mounts the private runtime.
-- Grant the Aura account read access only. The navigation and merchant
-  neighborhood readers use Neo4j read sessions and return a bounded slice of
+- Grant the Aura account read access only where the tier supports user
+  management; otherwise the API's own read-access sessions are the boundary.
+  The navigation and merchant neighborhood readers use Neo4j read sessions and return a bounded slice of
   allowlisted labels under hashed public aliases; source text, canonical IDs,
   and raw personal names never leave the server.
 - Configure the frontend build with

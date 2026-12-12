@@ -9,9 +9,14 @@ the repository.
 The public site is the console on Vercel plus the public-only API container. It never carries the
 private chat: visitors' questions go to the reviewed showcase.
 
-1. **Graph.** Restore the export into a Neo4j instance (`database/SCHEMA_AND_RESTORE.md`) and
-   create a read-only user for the public API. AuraDB Free pauses idle instances, so a site that
-   must stay up needs a paid tier or a self-hosted database.
+1. **Graph.** Restore the export into a Neo4j instance (`database/SCHEMA_AND_RESTORE.md`), then
+   run `scripts/audit_graph_integrity.py`. New Aura instances name their database after the
+   instance ID rather than `neo4j`, so copy `NEO4J_DATABASE` from the instance's credentials.
+   Where the tier allows user management, give the public API a read-only user; where it does
+   not (Aura Free and Professional refuse `SHOW USERS`), the public API still opens only
+   read-access sessions with fixed, parameterized queries, so the database refuses writes from
+   it. The Graph Heartbeat workflow reads the graph daily, which keeps AuraDB Free from pausing
+   an idle instance and emails the owner if the graph is unreachable or shrinks.
 2. **API.** Run `Dockerfile.public` on a container host (see
    [`deploy-public-api.md`](deploy-public-api.md)) with:
 
@@ -45,7 +50,15 @@ private chat: visitors' questions go to the reviewed showcase.
    ```
 
    Then replace the GitHub `production` environment secrets with the restored graph's, so Live Aura
-   Smoke runs green again.
+   Smoke and the Graph Heartbeat run against it. From the repository root, without printing them:
+
+   ```bash
+   for name in NEO4J_URI NEO4J_USERNAME NEO4J_PASSWORD NEO4J_DATABASE; do
+     uv run python -c "import sys; from dotenv import dotenv_values; sys.stdout.write(dotenv_values('.env')[sys.argv[1]])" "$name" \
+       | gh secret set "$name" --env production
+   done
+   gh workflow run live-aura.yml && gh workflow run graph-heartbeat.yml
+   ```
 
 Generate each secret with `python -c "import secrets; print(secrets.token_urlsafe(48))"`.
 
