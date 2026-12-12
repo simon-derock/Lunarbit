@@ -158,7 +158,6 @@ _NAVIGATION_LABELS = (
     "Order",
     "Merchant",
     "MerchantIdentity",
-    "Outlet",
     "ItemObservation",
     "MerchantItem",
     "MoneyComponent",
@@ -559,6 +558,15 @@ class AggregateSnapshotSource:
         )
 
 
+def _merchant_scaffolding(row: Mapping[str, object]) -> bool:
+    """Outlets and listings without their own identity: nameless, and with no neighbourhood.
+
+    Orders link straight to their restaurant identity, which alone stands for the merchant.
+    """
+    values = {str(value) for value in _row_labels(row)}
+    return bool(values & {"Merchant", "Outlet"}) and "MerchantIdentity" not in values
+
+
 def _navigation_label(labels: object) -> PublicNodeLabel:
     values = {str(value) for value in labels} if isinstance(labels, (list, tuple)) else set()
     if "Platform" in values:
@@ -932,6 +940,8 @@ class NavigationSnapshotSource:
         node_by_id: dict[str, PublicNode] = {}
         aliases: dict[str, str] = {}
         for row in rows:
+            if _merchant_scaffolding(row):
+                continue
             node = _navigation_node(row)
             node_by_id.setdefault(node.id, node)
             canonical_id = row.get("canonical_id")

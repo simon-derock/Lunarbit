@@ -320,8 +320,8 @@ def test_navigation_projection_is_dense_anonymized_and_frontend_closed() -> None
                 },
                 {
                     "canonical_id": "merchant:private-1",
-                    "labels": ["LunarbitNode", "Merchant"],
-                    "display_name_private": "Ember Kitchen",
+                    "labels": ["LunarbitNode", "MerchantIdentity"],
+                    "canonical_name_private": "Ember Kitchen",
                     "platform": "swiggy",
                 },
                 {
