@@ -31,6 +31,7 @@ class BrowserConfig:
     chat_question: str | None
     headed: bool
     strict: bool
+    require_live_graph: bool = False
 
 
 def _parse_args() -> BrowserConfig:
@@ -50,12 +51,18 @@ def _parse_args() -> BrowserConfig:
         action="store_true",
         help="return failure when the Python Playwright package is unavailable",
     )
+    parser.add_argument(
+        "--require-live-graph",
+        action="store_true",
+        help="fail unless the live public projection loads with nodes (for deployed sites)",
+    )
     args = parser.parse_args()
     return BrowserConfig(
         url=args.url,
         chat_question=args.chat_question,
         headed=args.headed,
         strict=args.strict,
+        require_live_graph=args.require_live_graph,
     )
 
 
@@ -156,8 +163,19 @@ def _tool(page: Any, name: str) -> Any:
 
 
 def _check_shell(page: Any, config: BrowserConfig) -> None:
-    page.goto(config.url, wait_until="domcontentloaded")
+    with page.expect_response(lambda reply: reply.url.endswith("/snapshot")) as loaded:
+        page.goto(config.url, wait_until="domcontentloaded")
     _wait_for_graph(page)
+    if config.require_live_graph:
+        # a deployed site must show the live projection, not the honest failure state
+        reply = loaded.value
+        _assert(reply.ok, f"the live projection answered {reply.status}")
+        nodes = len(reply.json().get("nodes", []))
+        _assert(nodes > 0, "the live projection has no nodes")
+        _assert(
+            page.get_by_text("live graph unavailable", exact=False).count() == 0,
+            "the site shows the live graph as unavailable",
+        )
     # A failed API must be rendered as an explicit state, never as synthetic
     # graph content. A live projection instead exposes the canvas.
     graph_ready = page.locator("canvas").count() > 0

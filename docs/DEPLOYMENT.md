@@ -46,7 +46,7 @@ private chat: visitors' questions go to the reviewed showcase.
    ```bash
    uv run python scripts/verify_site_exposure.py --url https://<site>
    uv run python scripts/verify_public_release.py --api-url https://<api-host> --origin https://<site>
-   uv run --with playwright==1.63.0 python scripts/verify_frontend_browser.py --strict --url https://<site>/
+   uv run --with playwright==1.63.0 python scripts/verify_frontend_browser.py --strict --require-live-graph --url https://<site>/
    ```
 
    Then replace the GitHub `production` environment secrets with the restored graph's, so Live Aura
