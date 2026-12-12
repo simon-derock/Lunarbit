@@ -828,8 +828,11 @@ export function Console() {
           <div className="plate flex max-w-[min(32rem,calc(100vw-2rem))] items-center gap-3 px-3 py-2">
             <span className="tag">{merchantState}</span>
             {merchantSnapshot && !merchantLoading && <span className="text-[10px] text-muted-foreground">{nodes.length} nodes · {edges.length} relationships</span>}
-            {merchantError && <span className="max-w-[16rem] truncate text-[10px] text-muted-foreground">{merchantError}</span>}
-            {merchantSnapshot && <button className="tag shrink-0 hover:text-foreground" onClick={clearMerchantNeighborhood}>overview</button>}
+            {(merchantSnapshot || merchantError) && (
+              <button type="button" className="tag shrink-0 hover:text-foreground" onClick={clearMerchantNeighborhood}>
+                {merchantSnapshot ? "overview" : "dismiss"}
+              </button>
+            )}
           </div>
         </div>
       )}
