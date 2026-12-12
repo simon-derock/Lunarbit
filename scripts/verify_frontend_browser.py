@@ -390,19 +390,25 @@ _CANVAS_CHANGES = """async () => {
 }"""
 
 
-def _fixture_snapshot(title_prefix: str = "") -> dict[str, Any]:
+def _fixture_snapshot(title_prefix: str = "", merchant: bool = False) -> dict[str, Any]:
     """A fixed public graph for the checks that tap nodes, whatever graph the API serves.
 
-    A platform, four orders, their items and three fees; no merchants, whose neighbourhoods would
-    swap the graph mid-check.
+    A platform, four orders, their items and three fees, with no merchant, since a merchant's
+    neighbourhood would swap the graph mid-check. Asked for a merchant, it is a star instead: one
+    merchant at the middle of the stage, six orders around it.
     """
-    nodes = [("platform", "Platform", "Verifier platform")]
-    nodes += [(f"order-{i}", "Order", f"Order V{i}") for i in range(1, 5)]
-    nodes += [(f"item-{i}", "Item", f"Item {i}") for i in range(1, 5)]
-    nodes += [(f"fee-{i}", "MoneyComponent", f"Delivery fee INR {i}0") for i in range(1, 4)]
-    edges = [("platform", f"order-{i}", "USES") for i in range(1, 5)]
-    edges += [(f"order-{i}", f"item-{i}", "HAS_ITEM") for i in range(1, 5)]
-    edges += [(f"order-{i}", f"fee-{i}", "HAS_MONEY_COMPONENT") for i in range(1, 4)]
+    if merchant:
+        nodes = [("abcdefghijab", "Merchant", "Verifier Kitchen")]
+        nodes += [(f"order-{i}", "Order", f"Order V{i}") for i in range(1, 7)]
+        edges = [(f"order-{i}", "abcdefghijab", "ORDERED_FROM") for i in range(1, 7)]
+    else:
+        nodes = [("platform", "Platform", "Verifier platform")]
+        nodes += [(f"order-{i}", "Order", f"Order V{i}") for i in range(1, 5)]
+        nodes += [(f"item-{i}", "Item", f"Item {i}") for i in range(1, 5)]
+        nodes += [(f"fee-{i}", "MoneyComponent", f"Delivery fee INR {i}0") for i in range(1, 4)]
+        edges = [("platform", f"order-{i}", "USES") for i in range(1, 5)]
+        edges += [(f"order-{i}", f"item-{i}", "HAS_ITEM") for i in range(1, 5)]
+        edges += [(f"order-{i}", f"fee-{i}", "HAS_MONEY_COMPONENT") for i in range(1, 4)]
     return {
         "mode": "verifier_fixture",
         "disclosure": "A fixed graph for the browser verifier.",
@@ -431,8 +437,8 @@ def _fixture_snapshot(title_prefix: str = "") -> dict[str, Any]:
     }
 
 
-def _serve_fixture(page: Any, title_prefix: str = "") -> None:
-    body = json.dumps(_fixture_snapshot(title_prefix))
+def _serve_fixture(page: Any, title_prefix: str = "", merchant: bool = False) -> None:
+    body = json.dumps(_fixture_snapshot(title_prefix, merchant))
     page.route(
         "**/snapshot",
         lambda route: route.fulfill(status=200, content_type="application/json", body=body),
@@ -470,11 +476,12 @@ def _clear_selection(page: Any, compact: bool) -> None:
 
 
 def _find_node(
-    page: Any, press: Callable[[float, float], None], compact: bool
+    page: Any, press: Callable[[float, float], None], compact: bool, merchant: bool = False
 ) -> tuple[float, float, str]:
     """Press at rest, spiralling out from the middle of the stage, until a node answers.
 
-    Merchants are passed over: a merchant swaps the graph for its own neighbourhood.
+    Merchants are passed over unless one is wanted: a merchant swaps the graph for its own
+    neighbourhood.
     """
     width, height = page.viewport_size["width"], page.viewport_size["height"]
     centre = (width / 2, height * (0.42 if compact else 0.5))
@@ -492,7 +499,7 @@ def _find_node(
             if picked is None:
                 continue
             kind, label = picked
-            if kind.lower() != "merchant":
+            if (kind.lower() == "merchant") == merchant:
                 return x, y, label
             overview = page.get_by_role("button", name="overview")
             if overview.count():
@@ -713,6 +720,38 @@ def _check_failure_state(browser: Any, url: str) -> None:
         context.close()
 
 
+def _check_merchant_error(browser: Any, url: str) -> None:
+    """A merchant neighbourhood that fails to load says so plainly and can be dismissed."""
+    context = browser.new_context(viewport={"width": 1440, "height": 900})
+    try:
+        page = context.new_page()
+        _serve_fixture(page, merchant=True)
+        page.route(
+            "**/neighborhood",
+            lambda route: route.fulfill(
+                status=404, content_type="application/json", body='{"detail":"not found"}'
+            ),
+        )
+        page.goto(url, wait_until="domcontentloaded")
+        _wait_for_graph(page)
+        # a free force layout puts the six-way merchant hub at the middle of the stage
+        _tool(page, "style").click()
+        page.locator("[data-menu]").get_by_text("Neuron", exact=True).click()
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(3_000)
+        _find_node(page, lambda px, py: page.mouse.click(px, py), compact=False, merchant=True)
+        notice = page.locator(".merchant-neighborhood-status")
+        page.get_by_text("neighborhood unavailable").wait_for(timeout=5_000)
+        text = notice.inner_text().lower()
+        _assert("404" not in text and "failed" not in text, f"the notice shows a raw error: {text}")
+        dismiss = notice.get_by_role("button", name="dismiss")
+        _assert(dismiss.count() == 1, "the merchant notice cannot be dismissed on desktop")
+        dismiss.click()
+        notice.wait_for(state="hidden", timeout=2_000)
+    finally:
+        context.close()
+
+
 def _check_public_ask(page: Any) -> None:
     """The public console answers from the reviewed showcase and never calls the private chat."""
     _open_at(page, 1440, 900)
@@ -843,6 +882,7 @@ def run(config: BrowserConfig) -> int:
                 _check_reduced_motion(browser, config.url)
                 _check_touch_chrome(browser, config.url)
                 _check_failure_state(browser, config.url)
+                _check_merchant_error(browser, config.url)
                 _check_public_ask(page)
                 _check_graph_text_is_inert(browser, config.url)
                 _check_canvas_resolution(browser, config.url)
@@ -860,7 +900,8 @@ def run(config: BrowserConfig) -> int:
     print(
         "PASS: graph shell, wordmark, floating toolbar, menu containment, compact chrome, "
         "sheets, still document, touch-safe chrome, composited motion, reduced motion, "
-        "taps after pans and shaky taps, retry after a failed load, public Ask, inert graph "
+        "taps after pans and shaky taps, retry after a failed load, merchant errors, public Ask, "
+        "inert graph "
         "text, canvas resolution"
     )
     if config.chat_question:
