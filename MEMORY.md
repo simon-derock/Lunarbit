@@ -2,13 +2,13 @@
 
 ## Session handoff
 
-- Last updated: 2026-12-07
-- Active phase: Product hardening. The stellium formation-engine port into `/frontend` is complete (worker-settled layout with one shared physics definition, core-first bloom intro, chrome-aware camera framing, per-graph label work); Lunarbit's styles, themes, and the Cortex/Cerise default are unchanged. Every console control now rides in one small floating toolbar at the foot of the screen on desktop and phones, with a matching Ask pill; phones and tablets below 1024 px open sheets from it (see the 2026-12-06 decisions). Taps and clicks now pick from live positions, the page never scrolls or bounces, touch screens get no sticky hover, ambient motion stays on the compositor, reduced motion holds the graph still, and a failed load can be retried (see the 2026-12-07 decisions). The public site is ready to deploy: the private chat stays closed, Ask uses the reviewed showcase, pseudonyms are keyed, rate limits count visitors, and the site ships hardened headers without source maps (see `docs/DEPLOYMENT.md`, "Public site in five steps"). Next: the owner's accounts and choices for those steps, then the owner decisions under Blocked.
+- Last updated: 2026-12-12
+- Active phase: Product hardening. The stellium formation-engine port into `/frontend` is complete (worker-settled layout with one shared physics definition, core-first bloom intro, chrome-aware camera framing, per-graph label work); Lunarbit's styles, themes, and the Cortex/Cerise default are unchanged. Every console control now rides in one small floating toolbar at the foot of the screen on desktop and phones, with a matching Ask pill; phones and tablets below 1024 px open sheets from it (see the 2026-12-06 decisions). Taps and clicks now pick from live positions, the page never scrolls or bounces, touch screens get no sticky hover, ambient motion stays on the compositor, reduced motion holds the graph still, and a failed load can be retried (see the 2026-12-07 decisions). The public site is ready to deploy: the private chat stays closed, Ask uses the reviewed showcase, pseudonyms are keyed, rate limits count visitors, and the site ships hardened headers without source maps (see `docs/DEPLOYMENT.md`, "Public site in five steps"). On 2026-12-12 the graph was restored into the owner's new Aura instance and verified (see the 2026-12-12 decision). Next: the owner copies the Neo4j values into the GitHub `production` secrets, then the deployment accounts.
 - Current branch: `main`, pushed to `origin/main` (`https://github.com/simon-derock/Lunarbit.git`, public).
 - Workspace: a fresh clone made on 2026-10-06. The earlier checkout, its private `data/` corpus, and its processed archives no longer exist; Git history is complete.
-- Last verified commit: the wordmark work after `085e5a9` (header mark `f4cffd2`, reserve set `67a5c8a`, tap landing fix after it).
-- Last passing local checks (2026-12-07, Python 3.12.3, Node 22.18): `uv lock --check`, Ruff format/lint, strict MyPy across 46 modules, 404 Python tests with the CI flags, repository hygiene, 83 frontend Vitest tests, TypeScript/Vite production build, the private-key marker scan of `frontend/dist`, `npm audit` (none), `scripts/verify_frontend_browser.py --strict` against the local graph including the public Ask, inert graph text and canvas checks (run on the installed Chrome), `scripts/verify_public_release.py` against the local API, and `scripts/verify_site_exposure.py` against `dist` served with the `vercel.json` headers.
-- Live checks: Aura checks are not runnable (see Blocked). A local Neo4j restored from the export serves the public projection for browser checks (see Local graph).
+- Last verified commit: `9235bea` (`docs(deploy): record what the new Aura instance needs`).
+- Last passing local checks (2026-12-12, Python 3.12.3, Node 22.18): `uv lock --check`, Ruff format/lint, strict MyPy across 46 modules, 411 Python tests with the CI flags, repository hygiene, 83 frontend Vitest tests, TypeScript/Vite production build, the private-key marker scan of `frontend/dist`, `npm audit` (none), `scripts/verify_frontend_browser.py --strict` and `scripts/verify_public_release.py` against the public API on Aura, and `scripts/verify_deployment_config.py` with the production origin.
+- Live checks (2026-12-12, against the restored Aura instance from this machine): restore counts, schema, a vector search, `scripts/audit_graph_integrity.py`, the Live Aura Smoke contract (SSE answer verified with 50 citations, HITL review and resume) on `scripts/serve_api.py --production`, hybrid retrieval (30 dense, 30 lexical, verified), and the graph heartbeat. CI's Live Aura Smoke still uses the old secrets (see Blocked).
 - Earlier sessions: the agent transcripts that produced commits up to `c1fe79f` (2026-10-06) were lost. The 2026-10-05 parallel security audits landed as `1787d7c`..`c1fe79f`; their full reports did not survive.
 
 ## Current state
@@ -23,12 +23,13 @@
   - Release automation: CI (Python contracts, frontend build, public container boundary with a Playwright responsive smoke against a synthetic graph), CodeQL, dependency review, immutable action pins, and strict checkpoint deserialization.
   - Owner-approved Aura correction (2026-10-05): 70 misassigned direct `ORDERED_FROM` links replaced from a reviewed plan, with a private backup; governed merchant ranking covers 421 orders across 108 restaurants.
 - In progress: nothing mid-flight. The formation-engine port landed as `309357d`..`6fbd4fe` the compact console as `dc77afc`..`39be878`, the floating toolbar as `adf2e83`..`674f284` (see the 2026-12-06 decisions), the solidity pass as `1ee49ca`..`7f4bf0f`, and the deployment hardening as `b311eb0`..`4ea0829` (see the 2026-12-07 decisions). Fixed on the way: a duplicate `ORDERED_FROM` filter row (`0b99af4`) and a crash that unmounted the console whenever an edge was clicked, on every screen size (`c955556`).
-- Local graph (2026-12-06): container `lunarbit-restore-neo4j` (digest-pinned `neo4j:5.26-community` as in CI, bound to 127.0.0.1:7474/7687) on the new volume `lunarbit_restore_neo4j_data`, restored from `database/data/` with the runbook's schema, node and relationship steps: exactly 54,094 nodes and 86,172 relationships. The Cohere vectors were not loaded. Its password is a throwaway kept outside the repository; recreate the container from the export if it is lost. The older volume `lunarbit_neo4j_data` (2026-08-11) is untouched. The public projection through the Vite proxy returns 344 nodes and 83 edges.
+- Local graph: the 2026-12-06 container `lunarbit-restore-neo4j` is superseded by Aura and stopped; its throwaway password is gone, so recreate it from the export if a local graph is needed again. The older volume `lunarbit_neo4j_data` (2026-08-11) is untouched.
 - Blocked:
-  - The Aura instance and its credentials were lost in October 2026. On 2026-10-08 the full graph was exported into the private, ignored `database/` folder (54,094 nodes, 86,172 relationships, 24,675 Cohere 1536-d vectors, and the schema; duplicate in `recover/`). `database/SCHEMA_AND_RESTORE.md` is the restore runbook. Until a new instance is restored and the `production` environment secrets are replaced, Live Aura Smoke fails on every push that touches its watched paths (`src/**`, `pyproject.toml`, `uv.lock`, the API image).
+  - The GitHub `production` environment secrets still point at the lost instance, so Live Aura Smoke and the Graph Heartbeat fail in CI until they are replaced. Writing them was refused by the local permission policy on 2026-12-12; the owner runs the loop in `docs/DEPLOYMENT.md` (step 5), which copies the values from `.env` without printing them.
+  - Deployment needs the owner's accounts: Vercel, a container host for `Dockerfile.public`, and the `lunarbit` CNAME at the domain's DNS host. No hosting CLI is installed here.
   - The graph export is the only remaining copy of the corpus. Scripts that read `data/` cannot be rerun.
   - Repository-boundary violation (open, owner decision): commit `495f033` (2026-09-02) tracked `samples/` (provenance-unknown images and `samples/ref/` reference code) and the multi-key `scripts/run_mistral_agentic_chunking.py`, contradicting the 2026-08-25 licensing decision. No secrets were found. Options: untrack, purge history, or confirm redistribution rights.
-- Last live graph audit (2026-10-05): `orders_with_conflicting_merchant_paths` 0; `food_orders_missing_outlet` 26 (legitimate direct Zomato links); `orders_with_multiple_outlets` 27 (two Swiggy listings of one restaurant, provenance rather than conflict); `numeric_only_item_names` 19 (fee cells; governed item queries filter them); one intentionally quarantined food order.
+- Last live graph audit (2026-12-12 on the restored instance, identical to 2026-10-05): `orders_with_conflicting_merchant_paths` 0; `food_orders_missing_outlet` 26 (legitimate direct Zomato links); `orders_with_multiple_outlets` 27 (two Swiggy listings of one restaurant, provenance rather than conflict); `numeric_only_item_names` 19 (fee cells; governed item queries filter them); one intentionally quarantined food order.
 - Dependency constraints: AnyIO stays `<4.15` because the locked httpx 0.27 ASGI test transport deadlocks with 4.15. Starlette TestClient hangs in some local shells; use real HTTP checks for runtime smoke tests.
 - Schema/model/index versions in use: extraction `1.0.0`, chunk schema `1.0.0`, agentic contract `1.5.0`, post-processing `1.0.0`, canonical graph `v1`, economic corpus `economic-corpus-v1.0.0`, financial chunks `financial-intelligence-chunks-v1.0.0`, retrieval policy `hybrid-retrieval-v1.0.0`, vector index `evidence_vector_cohere_embed_v4_0_1536`, answer evaluation `grounded-answer-evaluation-v1.1.0`, package `0.1.0`.
 - Latest metrics snapshot:
@@ -56,7 +57,7 @@ Copy the XML below as initialization context when handing Lunarbit to another co
     <safety>Use allowlisted parameterized read-only Cypher, bounded traversal/pagination/sessions, guardrails, citation verification, and explicit abstention. Never generate arbitrary Cypher, leak prompts/secrets, or answer unsupported questions.</safety>
   </operating_rules>
   <corpus orders="454" source_emails="456" unique_pdfs="763" pages="857" evidence_chunks="24675" money_components="5199" financial_chunks="11368" graph_nodes="54094" graph_relationships="86172" />
-  <state>The Aura instance and the private source corpus are lost. The full graph survives only as the private 2026-10-08 export in database/ (restore runbook: database/SCHEMA_AND_RESTORE.md). Do not rerun extraction or enrichment; restore the graph instead.</state>
+  <state>The private source corpus is lost; the graph survives as the private 2026-10-08 export in database/ and, since 2026-12-12, restored and verified on a new Aura instance (its database is named after the instance ID). Do not rerun extraction or enrichment.</state>
   <pipeline>
     <stage name="extract">data/ source messages and PDFs -&gt; deterministic text/layout/tables/images, roles, manifests, mail-only evidence, quarantine.</stage>
     <stage name="chunk">UUID5 evidence chunks preserve source regions, coordinates, raw/normalized/summary/embedding text, facts, entities, money, graph candidates, confidence, and query families.</stage>
@@ -74,7 +75,7 @@ Copy the XML below as initialization context when handing Lunarbit to another co
   <verification>
     <toolchain>Python 3.12 (uv sync --locked --python 3.12 --extra dev --extra api --extra graph --extra agent); Node 22 for /frontend (the system Node 18 is too old for Vite 7 and Vitest 4).</toolchain>
     <commands>uv lock --check; .venv/bin/ruff format --check src scripts tests; .venv/bin/ruff check src scripts tests; .venv/bin/mypy --strict --no-incremental src; PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 LANGGRAPH_STRICT_MSGPACK=true .venv/bin/pytest -p pytest_timeout -q -x --timeout=60; .venv/bin/python scripts/verify_repository_hygiene.py; cd frontend &amp;&amp; npm test -- --run &amp;&amp; npm run build</commands>
-    <expected>All gates clean: 404 Python tests and 83 frontend tests passing, and a successful TypeScript/Vite production build.</expected>
+    <expected>All gates clean: 411 Python tests and 83 frontend tests passing, and a successful TypeScript/Vite production build.</expected>
     <review>Run git diff --check, inspect the staged diff, and confirm no private paths or credentials before every commit.</review>
   </verification>
   <git>
@@ -89,21 +90,29 @@ Copy the XML below as initialization context when handing Lunarbit to another co
     <on_start>Inspect status, recent log, MEMORY.md, PLAN.md, and this handoff. Restore the graph from the export rather than restarting extraction or LLM calls.</on_start>
     <on_failure>Capture the exact command/error, preserve artifacts, isolate the smallest failing test, and update MEMORY.md with the decision and next safe action. Ask the user before frontend visual changes, new providers, deployment, destructive cleanup, or scope expansion.</on_failure>
   </recovery>
-  <next>Restore the graph export into a new instance and re-verify live invariants, resolve the samples/ and multi-key runner boundary violation, triage open Dependabot PRs, then complete deployment and deployed-browser E2E. Keep this XML synchronized whenever architecture, commands, metrics, or Git policy changes.</next>
+  <next>Replace the production secrets and run Live Aura Smoke, deploy with the owner's accounts and run the site, release and browser checks against the live URLs, resolve the samples/ and multi-key runner boundary violation, triage the major-version Dependabot PRs. Keep this XML synchronized whenever architecture, commands, metrics, or Git policy changes.</next>
 </lunarbit_handoff>
 ```
 
 ## Next actions — ordered
 
-1. Restore the graph export into a new Aura instance (the owner creates the instance and credentials; follow `database/SCHEMA_AND_RESTORE.md`), replace the `production` environment secrets, then rerun Live Aura Smoke and `scripts/audit_graph_integrity.py`.
-2. Resolve the tracked `samples/` and multi-key runner violation recorded under Blocked.
-3. Triage the 13 open Dependabot PRs. Five are already superseded on `main` (#1 `setup-uv` 7, #2 `actions/checkout` 7, #3 `build-push-action` 7, #4 LangGraph 1.x, #7 Vitest 4); #14 is a `react-force-graph-2d` patch; the rest widen ranges or are majors (#5 neo4j 6, #6 mypy 2, #8 Vite 8, #9 plugin-react 6, #10 TypeScript 7, #15 huggingface-hub 2, #16 Starlette 1.7).
-4. Complete a human-reviewed language-quality golden set and measure answer/citation/abstention regressions.
-5. Run a fresh security and privacy review before release; the 2026-10-05 audit reports did not survive.
-6. Deploy the public site by `docs/DEPLOYMENT.md` ("Public site in five steps"); the owner supplies the Vercel and container-host accounts, the restored graph and its read-only user, the secrets and the DNS record. Then run the site exposure, release and browser checks against the live URLs.
-7. Complete the cloud release rehearsal (secrets, durable session volume, HTTPS/CORS, monitoring, backups, rollback) and publish, recording the image digest and schema/index versions.
+1. Owner: copy the Neo4j values into the GitHub `production` secrets (loop in `docs/DEPLOYMENT.md`, step 5), then run Live Aura Smoke and the Graph Heartbeat.
+2. Deploy the public site by `docs/DEPLOYMENT.md` ("Public site in five steps") once the owner provides the Vercel and container-host accounts and the DNS record; then run the site exposure, release and browser checks against the live URLs.
+3. Resolve the tracked `samples/` and multi-key runner violation recorded under Blocked (owner decision).
+4. Triage the major-version Dependabot PRs (#5 neo4j 6, #6 mypy 2, #8 Vite 8, #9 plugin-react 6, #10 TypeScript 7, #15 huggingface-hub 2, #16 Starlette 1.7); #1-#4 and #7 are superseded on `main`, and #14 is declined (see the 2026-12-12 decision).
+5. Complete a human-reviewed language-quality golden set and measure answer/citation/abstention regressions.
+6. Run a fresh security and privacy review before release; the 2026-10-05 audit reports did not survive.
+7. Complete the cloud release rehearsal (durable session volume, monitoring, backups, rollback) and record the image digest and schema/index versions.
 
 ## Decisions — append-only, newest first
+
+### 2026-12-12 — Restore the graph into the new Aura instance and keep it watched
+
+- Decision: The owner put the new instance's credentials in `.env` and asked for all promised work. `database/scripts/restore_aura.py` (empty-target guard) restored the export: 54,094 nodes, 86,172 relationships and 24,675 vectors, exactly; 22 constraints and all 29 indexes online; a vector search returns the query chunk first; the integrity audit matches the 2026-10-05 baseline. The tier refuses `SHOW USERS`, so the public API keeps the main credentials behind read-access sessions with fixed queries. A daily Graph Heartbeat workflow reads the counts. The overview shows merchants only as restaurant identities (outlets were 24 nameless "Merchant alias" dead ends), and the desktop merchant notice can be dismissed. Dependabot #14 is declined: force-graph 1.52 brings DOMPurify for tooltips Lunarbit never shows, +23 KB gzip.
+- Rationale: The restored graph had to match the export and the last live audit before anything points at it; Aura Free pauses idle instances, which may be how the first one was lost; the outlet nodes broke half the public merchants.
+- Alternatives rejected: Re-running extraction (the corpus is gone); creating a read-only user (not available on this tier); collapsing outlets onto identities (orders already link to identities directly); taking force-graph 1.52 for a patch.
+- Validation performed: The checks above; the Live Aura Smoke contract and hybrid retrieval on `serve_api.py --production`; 411 Python and 83 frontend tests; the full browser verifier and release audit against the public API on Aura (24/24 merchant neighbourhoods open).
+- Revisit trigger: The tier gains user management, the graph grows past the heartbeat minimums, or force-graph's tooltip dependency becomes optional.
 
 ### 2026-12-07 — Letter the header with a pen-drawn royal wordmark, keep five in reserve
 
@@ -255,6 +264,7 @@ Settled decisions moved verbatim to [`docs/adr/decision-log.md`](docs/adr/decisi
 - Do not select from force-graph's click callbacks or hit map: it repaints at most every 800 ms and treats any movement as a drag. Pick from live positions with `frontend/pick.ts`.
 - Do not run an endless CSS animation on anything but transform or opacity; the verifier rejects it, because the page would repaint every frame.
 - Do not set `LUNARBIT_PRIVATE_PROXY`, `LUNARBIT_PRIVATE_API_TOKEN` or `VITE_LUNARBIT_PRIVATE_CHAT` on the public site, and never publish an unkeyed hash of a person's name.
+- Do not assume an Aura database is named `neo4j`: new instances use the instance ID; copy `NEO4J_DATABASE` from the credentials.
 - Do not expose the Vite dev server beyond the machine: it serves project files (`verify_site_exposure.py` flags it).
 - Do not write a browser check that needs nodes from the API's graph: CI seeds two nodes (9402dcc failed that way). Route `_fixture_snapshot()` into the page.
 - Do not let the live engine move a placed layout when there is no intro to hide it: the worker ends with the repulsion cooled, and the engine restarts it at full strength.
