@@ -522,3 +522,57 @@ def test_a_delivery_mention_and_its_identity_share_one_alias(monkeypatch) -> Non
     )[0]
     assert mention.id == identity.id
     assert mention.title == identity.title
+
+
+def test_only_restaurant_identities_stand_for_merchants_in_the_overview() -> None:
+    """Outlets and listings are scaffolding: they have no name and no neighbourhood of their own.
+
+    Orders link straight to their restaurant identity, so the overview keeps that link and shows
+    every merchant as a named restaurant a visitor can open.
+    """
+    from lunarbit.public_projection import NavigationSnapshotSource
+
+    class Reader:
+        def navigation_nodes(self, *, per_class):
+            return (
+                {"canonical_id": "order:one", "labels": ["LunarbitNode", "Order"]},
+                {
+                    "canonical_id": "identity:ember",
+                    "labels": ["LunarbitNode", "MerchantIdentity"],
+                    "canonical_name_private": "Ember Kitchen",
+                },
+                {"canonical_id": "outlet:ember", "labels": ["LunarbitNode", "Outlet"]},
+                {"canonical_id": "listing:loose", "labels": ["LunarbitNode", "Merchant"]},
+            )
+
+        def navigation_relationships(self, *, canonical_ids, limit):
+            assert "outlet:ember" not in canonical_ids
+            assert "listing:loose" not in canonical_ids
+            return (
+                {
+                    "source_id": "order:one",
+                    "target_id": "identity:ember",
+                    "relationship": "ORDERED_FROM",
+                },
+                {
+                    "source_id": "order:one",
+                    "target_id": "outlet:ember",
+                    "relationship": "ORDERED_FROM",
+                },
+            )
+
+        def graph_totals(self):
+            return (4, 2)
+
+    snapshot = NavigationSnapshotSource(Reader(), per_class=10, relationship_limit=10).snapshot()
+    merchants = [node for node in snapshot.nodes if node.label.value == "Merchant"]
+    assert [node.title for node in merchants] == ["Ember Kitchen"]
+    assert len(snapshot.edges) == 1
+    assert snapshot.edges[0].target == merchants[0].id
+    assert_public_payload(snapshot.model_dump(mode="json"))
+
+
+def test_the_overview_does_not_query_outlets() -> None:
+    from lunarbit.public_projection import _NAVIGATION_LABELS
+
+    assert "Outlet" not in _NAVIGATION_LABELS
