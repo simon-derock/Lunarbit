@@ -264,6 +264,7 @@ Settled decisions moved verbatim to [`docs/adr/decision-log.md`](docs/adr/decisi
 - Do not select from force-graph's click callbacks or hit map: it repaints at most every 800 ms and treats any movement as a drag. Pick from live positions with `frontend/pick.ts`.
 - Do not run an endless CSS animation on anything but transform or opacity; the verifier rejects it, because the page would repaint every frame.
 - Do not set `LUNARBIT_PRIVATE_PROXY`, `LUNARBIT_PRIVATE_API_TOKEN` or `VITE_LUNARBIT_PRIVATE_CHAT` on the public site, and never publish an unkeyed hash of a person's name.
+- Do not trust a cached Ruff pass for a test written before its module existed; run `ruff check --no-cache` before pushing (CI failed I001 on 8e0deef).
 - Do not open a long-lived Neo4j driver with `GraphDatabase.driver` directly; use `lunarbit.neo4j_driver.open_service_driver`, or idle connection drops turn into 503s.
 - Do not assume an Aura database is named `neo4j`: new instances use the instance ID; copy `NEO4J_DATABASE` from the credentials.
 - Do not expose the Vite dev server beyond the machine: it serves project files (`verify_site_exposure.py` flags it).
