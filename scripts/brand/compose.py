@@ -179,3 +179,24 @@ def fell_italic() -> str:
         f'stroke="currentColor" stroke-width="1.1" fill="none" stroke-linecap="round"/>'
     )
     return svg(w, h, f'<path fill="currentColor" d="{text}"/>{moon}{orbit}')
+
+
+# The tab icon: the seal's cipher alone, the L in ivory inside a gilt crescent, on obsidian.
+def favicon() -> str:
+    p = Pen(width=26, angle=36, slant=9, seed=3, wobble=0.0)
+    swash_L(p, 0, sweep=70)
+    letter = p.drawing(soften=1.1)
+    minx, miny, maxx, maxy = letter.bounds
+    scale = 21 / (maxy - miny)
+    letter = affinity.scale(letter, scale, scale, origin=(0, 0))
+    minx, miny, maxx, maxy = letter.bounds
+    letter = affinity.translate(letter, 17.2 - (minx + maxx) / 2, -(miny + maxy) / 2)
+    moon = Point(0, 0).buffer(12.4, 96).difference(Point(2.6, 1.2).buffer(11.4, 96))
+    moon = affinity.translate(affinity.rotate(moon, -12, origin=(0, 0)), 14.6, 0)
+    ink = to_svg_path(letter.simplify(0.04), flip_y=16, precision=2)
+    gilt = to_svg_path(moon.simplify(0.04), flip_y=16, precision=2)
+    return (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">'
+        '<rect width="32" height="32" rx="6" fill="#08090a"/>'
+        f'<path fill="#d1ab5c" d="{gilt}"/><path fill="#ecebe6" d="{ink}"/></svg>'
+    )

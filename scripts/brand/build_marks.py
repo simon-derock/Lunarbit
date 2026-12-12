@@ -49,6 +49,7 @@ def main() -> None:
         ("fell-italic", compose.fell_italic),
     ):
         (BRAND / f"{name}.svg").write_text(build() + "\n")
+    (ROOT / "frontend" / "public" / "favicon.svg").write_text(compose.favicon() + "\n")
     for path in sorted(BRAND.glob("*.svg")):
         print(f"{path.relative_to(ROOT)}: {path.stat().st_size / 1024:.1f} KB")
 

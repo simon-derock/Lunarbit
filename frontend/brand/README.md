@@ -13,6 +13,9 @@ is bundled or served by the site.
 | Fraktur | `fraktur.svg` | A chancery blackletter, regal and dense. | Bold headings and merchandise |
 | Fell Italic | `fell-italic.svg` | A quiet seventeenth-century italic with a crescent i and an orbit hairline. | The most legible alternative at small sizes |
 
+The browser tab icon (`frontend/public/favicon.svg`) is the seal's centre alone: the ivory swash L
+inside a gilt crescent, on obsidian, so it reads on light and dark browser chrome.
+
 Every mark is a set of paths in `currentColor`, so it takes the colour of the text around
 it: theme ink in the console, black on paper, gilt if you set `color` to a gold. Each SVG
 carries `role="img"` and an `aria-label`.
