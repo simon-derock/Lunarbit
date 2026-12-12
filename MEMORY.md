@@ -6,9 +6,9 @@
 - Active phase: Product hardening. The stellium formation-engine port into `/frontend` is complete (worker-settled layout with one shared physics definition, core-first bloom intro, chrome-aware camera framing, per-graph label work); Lunarbit's styles, themes, and the Cortex/Cerise default are unchanged. Every console control now rides in one small floating toolbar at the foot of the screen on desktop and phones, with a matching Ask pill; phones and tablets below 1024 px open sheets from it (see the 2026-12-06 decisions). Taps and clicks now pick from live positions, the page never scrolls or bounces, touch screens get no sticky hover, ambient motion stays on the compositor, reduced motion holds the graph still, and a failed load can be retried (see the 2026-12-07 decisions). The public site is ready to deploy: the private chat stays closed, Ask uses the reviewed showcase, pseudonyms are keyed, rate limits count visitors, and the site ships hardened headers without source maps (see `docs/DEPLOYMENT.md`, "Public site in five steps"). On 2026-12-12 the graph was restored into the owner's new Aura instance and verified (see the 2026-12-12 decision). Next: the owner copies the Neo4j values into the GitHub `production` secrets, then the deployment accounts.
 - Current branch: `main`, pushed to `origin/main` (`https://github.com/simon-derock/Lunarbit.git`, public).
 - Workspace: a fresh clone made on 2026-10-06. The earlier checkout, its private `data/` corpus, and its processed archives no longer exist; Git history is complete.
-- Last verified commit: `8185112` (`test(frontend): let the browser check require the live graph on a deployed site`).
+- Last verified commit: `6bfd2a4` (`build(frontend): type-check with TypeScript 7`).
 - Last passing local checks (2026-12-12, Python 3.12.3, Node 22.18): `uv lock --check`, Ruff format/lint, strict MyPy across 47 modules, 415 Python tests with the CI flags, repository hygiene, 83 frontend Vitest tests, TypeScript/Vite production build, the private-key marker scan of `frontend/dist`, `npm audit` (none), `scripts/verify_frontend_browser.py --strict` and `scripts/verify_public_release.py` against the public API on Aura, and `scripts/verify_deployment_config.py` with the production origin.
-- Live checks (2026-12-12, against the restored Aura instance from this machine): restore counts, schema, a vector search, `scripts/audit_graph_integrity.py`, the Live Aura Smoke contract (SSE answer verified with 50 citations, HITL review and resume) on `scripts/serve_api.py --production`, hybrid retrieval (30 dense, 30 lexical, verified), and the graph heartbeat. CI's Live Aura Smoke still uses the old secrets (see Blocked).
+- Live checks (2026-12-12, against the restored Aura instance from this machine): restore counts, schema, a vector search, `scripts/audit_graph_integrity.py`, the Live Aura Smoke contract (SSE answer verified with 50 citations, HITL review and resume) on `scripts/serve_api.py --production`, hybrid retrieval (30 dense, 30 lexical, verified), and the graph heartbeat. In CI, after the owner replaced the `production` secrets (2026-12-12), Live Aura Smoke and the Graph Heartbeat (54,094 nodes, 86,172 relationships) both passed.
 - Earlier sessions: the agent transcripts that produced commits up to `c1fe79f` (2026-10-06) were lost. The 2026-10-05 parallel security audits landed as `1787d7c`..`c1fe79f`; their full reports did not survive.
 
 ## Current state
@@ -19,18 +19,18 @@
   - Resolution and finance: 139 platform-scoped merchants (102 canonical identities after the 2026-09-13 migration), 423 provisional outlets, 320 item observations, 5,199 Decimal money components, and 256 scoped reconciliations (57 exact, 199 explicit conflicts).
   - Graph and retrieval: temporal economic graph; exact + Lucene + Cohere `embed-v4.0` 1536-d HNSW + RRF + graph expansion + rerank, with citation verification and abstention.
   - Runtime: LangGraph workflow with SQLite checkpoints, authenticated SSE chat, HITL review/resume (graph writes disabled by design), and a separate public-only API process; rate limits count the visitor a signed proxy header names (`LUNARBIT_PROXY_SECRET`), and delivery pseudonyms are keyed (`LUNARBIT_PUBLIC_ALIAS_KEY`).
-  - Frontend: `/frontend` React 19/Vite 7 graph console with same-origin proxies and a CSP; 19 visual styles, 5 formations, and the curated themes; one floating toolbar and Ask pill on every screen size, with sheets on phones and tablets below 1024 px; taps picked from live positions (`frontend/pick.ts`).
+  - Frontend: `/frontend` React 19/Vite 8 graph console with same-origin proxies and a CSP; 19 visual styles, 5 formations, and the curated themes; one floating toolbar and Ask pill on every screen size, with sheets on phones and tablets below 1024 px; taps picked from live positions (`frontend/pick.ts`).
   - Release automation: CI (Python contracts, frontend build, public container boundary with a Playwright responsive smoke against a synthetic graph), CodeQL, dependency review, immutable action pins, and strict checkpoint deserialization.
   - Owner-approved Aura correction (2026-10-05): 70 misassigned direct `ORDERED_FROM` links replaced from a reviewed plan, with a private backup; governed merchant ranking covers 421 orders across 108 restaurants.
 - In progress: nothing mid-flight. The formation-engine port landed as `309357d`..`6fbd4fe` the compact console as `dc77afc`..`39be878`, the floating toolbar as `adf2e83`..`674f284` (see the 2026-12-06 decisions), the solidity pass as `1ee49ca`..`7f4bf0f`, and the deployment hardening as `b311eb0`..`4ea0829` (see the 2026-12-07 decisions). Fixed on the way: a duplicate `ORDERED_FROM` filter row (`0b99af4`) and a crash that unmounted the console whenever an edge was clicked, on every screen size (`c955556`).
 - Local graph: the 2026-12-06 container `lunarbit-restore-neo4j` is superseded by Aura and stopped; its throwaway password is gone, so recreate it from the export if a local graph is needed again. The older volume `lunarbit_neo4j_data` (2026-08-11) is untouched.
 - Blocked:
-  - The GitHub `production` environment secrets still point at the lost instance, so Live Aura Smoke and the Graph Heartbeat fail in CI until they are replaced. Writing them was refused by the local permission policy on 2026-12-12; the owner runs the loop in `docs/DEPLOYMENT.md` (step 5), which copies the values from `.env` without printing them.
+  - The project disk (`/media/simon/95a57c…`, 92 GB) is full: about 60 MB free on 2026-12-12, almost all of it the owner's other projects. Builds, installs and SQLite writes there can fail; mypy's cache now goes to the scratchpad. Freeing space is the owner's call.
   - Deployment needs the owner's accounts: Vercel, a container host for `Dockerfile.public`, and the `lunarbit` CNAME at the domain's DNS host. No hosting CLI is installed here.
   - The graph export is the only remaining copy of the corpus. Scripts that read `data/` cannot be rerun.
   - Repository-boundary violation (open, owner decision): commit `495f033` (2026-09-02) tracked `samples/` (provenance-unknown images and `samples/ref/` reference code) and the multi-key `scripts/run_mistral_agentic_chunking.py`, contradicting the 2026-08-25 licensing decision. No secrets were found. Options: untrack, purge history, or confirm redistribution rights.
 - Last live graph audit (2026-12-12 on the restored instance, identical to 2026-10-05): `orders_with_conflicting_merchant_paths` 0; `food_orders_missing_outlet` 26 (legitimate direct Zomato links); `orders_with_multiple_outlets` 27 (two Swiggy listings of one restaurant, provenance rather than conflict); `numeric_only_item_names` 19 (fee cells; governed item queries filter them); one intentionally quarantined food order.
-- Dependency constraints: AnyIO stays `<4.15` because the locked httpx 0.27 ASGI test transport deadlocks with 4.15. Starlette TestClient hangs in some local shells; use real HTTP checks for runtime smoke tests.
+- Dependency constraints: AnyIO stays `<4.15` because the locked httpx 0.27 ASGI test transport deadlocks with 4.15. huggingface-hub stays `<2` (Dependabot #15 declined): 2.x adds a second HTTP stack to the private image, and only the offline chunking scripts use it. react-force-graph-2d stays at 1.29.1 (#14 declined). Starlette TestClient hangs in some local shells; use real HTTP checks for runtime smoke tests.
 - Schema/model/index versions in use: extraction `1.0.0`, chunk schema `1.0.0`, agentic contract `1.5.0`, post-processing `1.0.0`, canonical graph `v1`, economic corpus `economic-corpus-v1.0.0`, financial chunks `financial-intelligence-chunks-v1.0.0`, retrieval policy `hybrid-retrieval-v1.0.0`, vector index `evidence_vector_cohere_embed_v4_0_1536`, answer evaluation `grounded-answer-evaluation-v1.1.0`, package `0.1.0`.
 - Latest metrics snapshot:
   - Corpus: 456 emails, 763 PDFs, 857 pages, 454 orders, 24,675 evidence chunks, 13,597 canonical regions, 5,199 money components, 11,368 multi-resolution financial chunks, 529 entity histories.
@@ -73,7 +73,7 @@ Copy the XML below as initialization context when handing Lunarbit to another co
     <contracts>src/lunarbit/api_contracts.py contains Pydantic response/request contracts and protocols; src/lunarbit/api.py contains route orchestration.</contracts>
   </interfaces>
   <verification>
-    <toolchain>Python 3.12 (uv sync --locked --python 3.12 --extra dev --extra api --extra graph --extra agent); Node 22 for /frontend (the system Node 18 is too old for Vite 7 and Vitest 4).</toolchain>
+    <toolchain>Python 3.12 (uv sync --locked --python 3.12 --extra dev --extra api --extra graph --extra agent); Node 22 for /frontend (the system Node 18 is too old for Vite 8 and Vitest 4).</toolchain>
     <commands>uv lock --check; .venv/bin/ruff format --check src scripts tests; .venv/bin/ruff check src scripts tests; .venv/bin/mypy --strict --no-incremental src; PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 LANGGRAPH_STRICT_MSGPACK=true .venv/bin/pytest -p pytest_timeout -q -x --timeout=60; .venv/bin/python scripts/verify_repository_hygiene.py; cd frontend &amp;&amp; npm test -- --run &amp;&amp; npm run build</commands>
     <expected>All gates clean: 415 Python tests and 83 frontend tests passing, and a successful TypeScript/Vite production build.</expected>
     <review>Run git diff --check, inspect the staged diff, and confirm no private paths or credentials before every commit.</review>
@@ -90,21 +90,27 @@ Copy the XML below as initialization context when handing Lunarbit to another co
     <on_start>Inspect status, recent log, MEMORY.md, PLAN.md, and this handoff. Restore the graph from the export rather than restarting extraction or LLM calls.</on_start>
     <on_failure>Capture the exact command/error, preserve artifacts, isolate the smallest failing test, and update MEMORY.md with the decision and next safe action. Ask the user before frontend visual changes, new providers, deployment, destructive cleanup, or scope expansion.</on_failure>
   </recovery>
-  <next>Replace the production secrets and run Live Aura Smoke, deploy with the owner's accounts and run the site, release and browser checks against the live URLs, resolve the samples/ and multi-key runner boundary violation, triage the major-version Dependabot PRs. Keep this XML synchronized whenever architecture, commands, metrics, or Git policy changes.</next>
+  <next>Deploy with the owner's accounts and run the site, release and browser checks against the live URLs, then resolve the samples/ and multi-key runner boundary violation. Keep this XML synchronized whenever architecture, commands, metrics, or Git policy changes.</next>
 </lunarbit_handoff>
 ```
 
 ## Next actions — ordered
 
-1. Owner: copy the Neo4j values into the GitHub `production` secrets (loop in `docs/DEPLOYMENT.md`, step 5), then run Live Aura Smoke and the Graph Heartbeat.
-2. Deploy the public site by `docs/DEPLOYMENT.md` ("Public site in five steps") once the owner provides the Vercel and container-host accounts and the DNS record; then run the site exposure, release and browser checks against the live URLs.
-3. Resolve the tracked `samples/` and multi-key runner violation recorded under Blocked (owner decision).
-4. Triage the major-version Dependabot PRs (#5 neo4j 6, #6 mypy 2, #8 Vite 8, #9 plugin-react 6, #10 TypeScript 7, #15 huggingface-hub 2, #16 Starlette 1.7); #1-#4 and #7 are superseded on `main`, and #14 is declined (see the 2026-12-12 decision).
-5. Complete a human-reviewed language-quality golden set and measure answer/citation/abstention regressions.
-6. Run a fresh security and privacy review before release; the 2026-10-05 audit reports did not survive.
-7. Complete the cloud release rehearsal (durable session volume, monitoring, backups, rollback) and record the image digest and schema/index versions.
+1. Deploy the public site by `docs/DEPLOYMENT.md` ("Public site in five steps") once the owner provides the Vercel and container-host accounts and the DNS record; then run the site exposure, release and browser checks against the live URLs.
+2. Resolve the tracked `samples/` and multi-key runner violation recorded under Blocked (owner decision).
+3. Complete a human-reviewed language-quality golden set and measure answer/citation/abstention regressions.
+4. Run a fresh security and privacy review before release; the 2026-10-05 audit reports did not survive.
+5. Complete the cloud release rehearsal (durable session volume, monitoring, backups, rollback) and record the image digest and schema/index versions.
 
 ## Decisions — append-only, newest first
+
+### 2026-12-12 — Take the major dependency upgrades that pass every gate
+
+- Decision: The owner replaced the `production` secrets; Live Aura Smoke and the Graph Heartbeat then passed in CI. Dependabot triage: #1-#4 and #7 closed as superseded. Taken: Starlette 1.7 (#16), the Neo4j driver 6.4 (#5), mypy 2.4 (#6, one redundant cast removed), Vite 8 with plugin-react 6 (#8, #9; bundle 152.45 → 148.35 KB gzip, build about 0.3 s), and TypeScript 7 (#10, native compiler). Declined: huggingface-hub 2 (#15) and react-force-graph-2d 1.29.2+ (#14).
+- Rationale: Each upgrade was tried in an isolated worktree on Python 3.12 and Node 22 and kept only when every gate passed; the driver had to work against the 5.27 Aura server, and the build had to run under the production CSP.
+- Alternatives rejected: Merging the Dependabot branches as they stand (they change only ranges and would leave the lock behind); taking huggingface-hub 2 (four packages, including httpx2, in the private image for code that cannot run without the lost corpus).
+- Validation performed: 415 Python tests and strict mypy; the private API on driver 6 against Aura (24/24 merchant neighbourhoods, verified streamed answer with 50 citations, review and resume, retrieval without degradations, no deprecation warnings); 83 frontend tests; the full browser contract on the Vite 8 dev server and on the built site served with the Vercel headers, the site exposure audit, the layout worker under the CSP with no console errors, the dev proxy rewrites; a planted type error fails TypeScript 7; `npm audit` none.
+- Revisit trigger: huggingface-hub moves out of the `agent` extra, or force-graph makes its tooltip dependency optional.
 
 ### 2026-12-12 — Restore the graph into the new Aura instance and keep it watched
 
@@ -157,24 +163,6 @@ Copy the XML below as initialization context when handing Lunarbit to another co
 - Files/contracts affected: `frontend/index.tsx`, `frontend/styles.css`, `frontend/viewport.ts` (`useMediaQuery`), `frontend/camera.ts` (`panelsBeside`), `scripts/verify_frontend_browser.py` (compact chrome and sheet checks, also run in CI).
 - Validation performed: 60 frontend tests; the browser verifier at 390, 320, 844x390 and 900x1200 (shared rail edges, even gutters, 44 px targets, 16 px input, no clipping, sheets between the rails); Chrome captures of every state against the restored graph with no console errors; desktop screenshots match the previous build pixel for pixel at 1440x900 and 1280x720, and at 1024x768 apart from one antialiased panel-edge row (1/255) with identical boxes.
 - Revisit trigger: The desktop console changes its plates, a new panel needs a compact home, or readers ask for a draggable sheet.
-
-### 2026-12-06 — Frame formations clear of the console chrome
-
-- Decision: `index.tsx` measures the header, the dock, the metrics ledger, the findings or inspector plate, and cards that drop in under the header, and passes the clearance to the graph. On wide screens (Tailwind `lg`), dock items taller than a control row (the open filter list, an answer card) count as side panels on their own side; on narrow screens the whole dock is a band below the graph. Opening or closing a panel glides the camera to the new stage unless the reader has taken it.
-- Rationale: The settled shapes ran under the findings plate on desktop. Stellium's band rule squashed the graph into a thin strip whenever the corner filter list opened on desktop, because Lunarbit's dock panels sit in corners rather than across the width.
-- Alternatives rejected: A fixed set of clearances per breakpoint (breaks when panels change size); a full-width band for every dock panel; a wider gap beside side plates, which the 0.94 fill already covers for node centres (long rim labels may still reach a plate edge).
-- Files/contracts affected: `frontend/camera.ts` (`chromeClearance`, `splitDock`), `frontend/index.tsx`, `frontend/camera.test.ts`.
-- Validation performed: 55 frontend tests; Chrome against the restored graph with the findings plate shown and hidden, the filter list open, and phone sizes; no console errors.
-- Revisit trigger: The console layout gains a full-width panel on wide screens, or readers report the glide when panels change as distracting.
-
-### 2026-12-06 — Settle formations off the main thread with one physics definition
-
-- Decision: Port the stellium formation engine. `forces.ts` defines the charge, link, centring, gravity and formation springs once; `layout.ts` settles each graph over 300 deterministic ticks in `layout.worker.ts` with those forces; the live engine receives the same forces, starts with nodes pinned at their settled places, blooms them out from the core over 1.5 s, and then releases them. `camera.ts` frames the finished shape once and glides only when the stage changes. Styles, themes, labels, marks and the Cortex/Cerise default are unchanged.
-- Rationale: The old console ran the live simulation from scratch and refitted the camera on timers up to 7.6 s, so formations jumped and stalled while they cooled. A settled layout makes the first frame the finished shape and leaves nothing to drift.
-- Alternatives rejected: Tuning the refit timers; settling on the main thread (a few hundred nodes take tenths of a second); a second physics definition for the worker, which would drift from the live engine; adopting stellium's fixed-width menus and Nova default, which change the visual identity without an owner decision.
-- Files/contracts affected: `frontend/forces.ts`, `frontend/layout.ts`, `frontend/layout.worker.ts`, `frontend/d3-force-3d.d.ts`, `frontend/camera.ts`, `frontend/GraphSurface.tsx`, `frontend/package.json` (`d3-force-3d` direct at the locked 3.0.6), and their Vitest suites.
-- Validation performed: 41 frontend tests (formed styles settle within 0.03 px of their silhouette; the settle is deterministic and finite for all 19 styles), TypeScript/Vite build with a 27 KB worker chunk, and headless Chrome against the restored graph on desktop and phone: no console errors, a pixel-identical canvas from 2.6 s to 8.1 s, reduced motion shows the final shape at once, and style switches swap finished shapes.
-- Revisit trigger: Live projections grow past roughly 2,000 nodes and the 300-tick settle becomes noticeably slow, or the owner chooses a different intro or default style.
 
 ### 2026-12-06 — Resume from Git history and protect the private graph export
 
@@ -256,7 +244,7 @@ Settled decisions moved verbatim to [`docs/adr/decision-log.md`](docs/adr/decisi
 - Do not attach a row-filtering predicate to `OPTIONAL MATCH ... WHERE`; it only nulls the optional variables. Filter through `WITH ... WHERE`.
 - Do not mount private GraphRAG routes in a browser-facing service; use `scripts/serve_public_api.py` and an explicit non-wildcard CORS allowlist.
 - Do not build the local `.venv` with uv's default interpreter (3.14 on this machine); CI and the API image use Python 3.12.
-- Do not run `/frontend` with the system Node 18; Vite 7 and Vitest 4 need Node 22 (nvm).
+- Do not run `/frontend` with the system Node 18; Vite 8 and Vitest 4 need Node 22 (nvm).
 - Do not rerun pipeline scripts that read `data/`; the private corpus no longer exists. Restore the graph from the export.
 - Do not treat a failing Live Aura Smoke as a code regression until the graph is restored and the `production` secrets are replaced.
 - Do not refit the graph camera on timers while a simulation cools; frame the settled positions once and glide only when the stage changes.

@@ -3,6 +3,24 @@
 Settled decisions moved out of `MEMORY.md` under `PLAN.md` §25.7. Entries are
 kept verbatim, newest first. `MEMORY.md` keeps recent decisions and links here.
 
+### 2026-12-06 — Frame formations clear of the console chrome
+
+- Decision: `index.tsx` measures the header, the dock, the metrics ledger, the findings or inspector plate, and cards that drop in under the header, and passes the clearance to the graph. On wide screens (Tailwind `lg`), dock items taller than a control row (the open filter list, an answer card) count as side panels on their own side; on narrow screens the whole dock is a band below the graph. Opening or closing a panel glides the camera to the new stage unless the reader has taken it.
+- Rationale: The settled shapes ran under the findings plate on desktop. Stellium's band rule squashed the graph into a thin strip whenever the corner filter list opened on desktop, because Lunarbit's dock panels sit in corners rather than across the width.
+- Alternatives rejected: A fixed set of clearances per breakpoint (breaks when panels change size); a full-width band for every dock panel; a wider gap beside side plates, which the 0.94 fill already covers for node centres (long rim labels may still reach a plate edge).
+- Files/contracts affected: `frontend/camera.ts` (`chromeClearance`, `splitDock`), `frontend/index.tsx`, `frontend/camera.test.ts`.
+- Validation performed: 55 frontend tests; Chrome against the restored graph with the findings plate shown and hidden, the filter list open, and phone sizes; no console errors.
+- Revisit trigger: The console layout gains a full-width panel on wide screens, or readers report the glide when panels change as distracting.
+
+### 2026-12-06 — Settle formations off the main thread with one physics definition
+
+- Decision: Port the stellium formation engine. `forces.ts` defines the charge, link, centring, gravity and formation springs once; `layout.ts` settles each graph over 300 deterministic ticks in `layout.worker.ts` with those forces; the live engine receives the same forces, starts with nodes pinned at their settled places, blooms them out from the core over 1.5 s, and then releases them. `camera.ts` frames the finished shape once and glides only when the stage changes. Styles, themes, labels, marks and the Cortex/Cerise default are unchanged.
+- Rationale: The old console ran the live simulation from scratch and refitted the camera on timers up to 7.6 s, so formations jumped and stalled while they cooled. A settled layout makes the first frame the finished shape and leaves nothing to drift.
+- Alternatives rejected: Tuning the refit timers; settling on the main thread (a few hundred nodes take tenths of a second); a second physics definition for the worker, which would drift from the live engine; adopting stellium's fixed-width menus and Nova default, which change the visual identity without an owner decision.
+- Files/contracts affected: `frontend/forces.ts`, `frontend/layout.ts`, `frontend/layout.worker.ts`, `frontend/d3-force-3d.d.ts`, `frontend/camera.ts`, `frontend/GraphSurface.tsx`, `frontend/package.json` (`d3-force-3d` direct at the locked 3.0.6), and their Vitest suites.
+- Validation performed: 41 frontend tests (formed styles settle within 0.03 px of their silhouette; the settle is deterministic and finite for all 19 styles), TypeScript/Vite build with a 27 KB worker chunk, and headless Chrome against the restored graph on desktop and phone: no console errors, a pixel-identical canvas from 2.6 s to 8.1 s, reduced motion shows the final shape at once, and style switches swap finished shapes.
+- Revisit trigger: Live projections grow past roughly 2,000 nodes and the 300-tick settle becomes noticeably slow, or the owner chooses a different intro or default style.
+
 ### 2026-10-05 — Order-local evidence and outlet precedence for merchant identity
 
 - Decision: The merchant repair reads evidence only from sources that document exactly one order, treats a unique outlet-path identity as authoritative, reports contradicting order-local evidence as a conflict instead of choosing, and replaces direct links that disagree through reversible `remove_direct`/`add_direct` actions. Governed answer templates reach orders through a scoped `CALL (identity) { direct UNION outlet path }`, so each order counts once per restaurant, and item templates exclude numeric fee artifacts. The audit adds `orders_with_conflicting_merchant_paths`.
