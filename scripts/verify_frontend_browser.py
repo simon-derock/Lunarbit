@@ -32,6 +32,7 @@ class BrowserConfig:
     headed: bool
     strict: bool
     require_live_graph: bool = False
+    channel: str | None = None
 
 
 def _parse_args() -> BrowserConfig:
@@ -56,6 +57,10 @@ def _parse_args() -> BrowserConfig:
         action="store_true",
         help="fail unless the live public projection loads with nodes (for deployed sites)",
     )
+    parser.add_argument(
+        "--channel",
+        help="use an installed browser such as chrome instead of Playwright's own Chromium",
+    )
     args = parser.parse_args()
     return BrowserConfig(
         url=args.url,
@@ -63,6 +68,7 @@ def _parse_args() -> BrowserConfig:
         headed=args.headed,
         strict=args.strict,
         require_live_graph=args.require_live_graph,
+        channel=args.channel,
     )
 
 
@@ -902,7 +908,7 @@ def run(config: BrowserConfig) -> int:
     errors: list[str] = []
     with sync_playwright() as playwright:
         try:
-            browser = playwright.chromium.launch(headless=not config.headed)
+            browser = playwright.chromium.launch(headless=not config.headed, channel=config.channel)
             page = browser.new_page(viewport={"width": 1440, "height": 900})
             try:
                 _check_shell(page, config)
