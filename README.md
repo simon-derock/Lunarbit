@@ -289,7 +289,7 @@ Implemented locally: deterministic extraction, mail-only order handling, rich ag
 
 Remaining release gates: human-reviewed natural-language evaluation, cloud hosting with a durable session volume, live browser E2E coverage, and final public privacy review. The complete economic graph is already loaded and verified in Neo4j Aura; measured results, private artifacts, reviewed projections, and planned capabilities are never presented as the same thing.
 
-See [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) for the provider-neutral production runbook, secret contract, durable-volume requirement, and browser/API routing boundary.
+The public site deploys to Netlify as a static export of the graph: no API runs and no secret reaches the host (`scripts/deploy_static_site.sh`). See [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) for that path, the live-API alternative, the secret contract, the durable-volume requirement, and the browser/API routing boundary.
 
 ## Responsible use
 

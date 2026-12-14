@@ -4,10 +4,13 @@ This runbook deploys the browser projection and the authenticated GraphRAG API
 without placing private documents, provider credentials, or Neo4j credentials in
 the repository.
 
-## Public site in five steps
+## Public site on Netlify (static, recommended)
 
-The public site is the console on Vercel plus the public-only API container. It never carries the
-private chat: visitors' questions go to the reviewed showcase.
+The public site is a static export of the graph on Netlify: no API runs, and no database
+credential or other secret reaches the host. The overview, every overview merchant's
+neighbourhood and the reviewed Ask answers are exported from the graph for each deploy;
+the browser matches a visitor's question to a reviewed answer itself, so the question never
+leaves the browser, and anything else abstains. The private chat is not part of it.
 
 1. **Graph.** Restore the export into a Neo4j instance (`database/SCHEMA_AND_RESTORE.md`), then
    run `scripts/audit_graph_integrity.py`. New Aura instances name their database after the
@@ -17,6 +20,43 @@ private chat: visitors' questions go to the reviewed showcase.
    read-access sessions with fixed, parameterized queries, so the database refuses writes from
    it. The Graph Heartbeat workflow reads the graph daily, which keeps AuraDB Free from pausing
    an idle instance and emails the owner if the graph is unreachable or shrinks.
+2. **Netlify.** Log in once with `npx netlify-cli login`, and create a site (for example
+   `npx netlify-cli sites:create --name <name> --disable-linking`). Do not link it to the Git
+   repository either: the graph data is not in the repository, so a Git-triggered build would
+   publish a site without it.
+3. **Deploy.** From a clean, committed tree:
+
+   ```bash
+   scripts/deploy_static_site.sh <netlify-site-name> https://<site>
+   ```
+
+   It exports the graph into the ignored `frontend/public/data`, builds with
+   `VITE_LUNARBIT_STATIC_DATA=enabled`, checks that the build carries the data and the
+   `_headers` policy (kept identical to `vercel.json` by `frontend/netlify.test.ts`) and no
+   source maps, deploys it to production, then runs the site exposure audit and the browser
+   check with `--require-live-graph` against the live URL. Rerun it whenever the graph changes.
+4. **Domain.** In the site's domain settings, add the custom domain. When the parent domain's
+   DNS is on Netlify DNS, Netlify creates the record and issues the HTTPS certificate itself;
+   otherwise create the CNAME it shows at the DNS host. Then rerun the two checks the script
+   ends with against the custom domain.
+5. **CI secrets.** Point the GitHub `production` environment at the graph, so Live Aura Smoke
+   and the Graph Heartbeat run against it. From the repository root, without printing them:
+
+   ```bash
+   for name in NEO4J_URI NEO4J_USERNAME NEO4J_PASSWORD NEO4J_DATABASE; do
+     uv run python -c "import sys; from dotenv import dotenv_values; sys.stdout.write(dotenv_values('.env')[sys.argv[1]])" "$name" \
+       | gh secret set "$name" --env production
+   done
+   gh workflow run live-aura.yml && gh workflow run graph-heartbeat.yml
+   ```
+
+## Public site with a live API (Vercel and a container host)
+
+The alternative keeps a live graph behind the site: the console on Vercel plus the public-only
+API container. Use it when the public graph must change without a redeploy. It never carries
+the private chat either: visitors' questions go to the reviewed showcase.
+
+1. **Graph.** As in the static path above.
 2. **API.** Run `Dockerfile.public` on a container host (see
    [`deploy-public-api.md`](deploy-public-api.md)) with:
 
@@ -49,16 +89,7 @@ private chat: visitors' questions go to the reviewed showcase.
    uv run --with playwright==1.63.0 python scripts/verify_frontend_browser.py --strict --require-live-graph --url https://<site>/
    ```
 
-   Then replace the GitHub `production` environment secrets with the restored graph's, so Live Aura
-   Smoke and the Graph Heartbeat run against it. From the repository root, without printing them:
-
-   ```bash
-   for name in NEO4J_URI NEO4J_USERNAME NEO4J_PASSWORD NEO4J_DATABASE; do
-     uv run python -c "import sys; from dotenv import dotenv_values; sys.stdout.write(dotenv_values('.env')[sys.argv[1]])" "$name" \
-       | gh secret set "$name" --env production
-   done
-   gh workflow run live-aura.yml && gh workflow run graph-heartbeat.yml
-   ```
+   Then point the GitHub `production` secrets at the graph as in the static path, step 5.
 
 Generate each secret with `python -c "import secrets; print(secrets.token_urlsafe(48))"`.
 

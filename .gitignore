@@ -11,6 +11,8 @@
 /recover/
 # exported from the graph for each static deploy (scripts/export_public_site.py)
 /frontend/public/data/
+# Netlify CLI link state, should a deploy ever link this folder
+.netlify/
 
 # Never commit source communications, invoices, or archive containers.
 *.pdf
