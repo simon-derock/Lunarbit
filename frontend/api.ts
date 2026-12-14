@@ -1,4 +1,5 @@
 import type { Finding, GraphEdge, GraphNode, LayerId, Metric, Snapshot } from "./graph";
+import { showcaseAnswerKey } from "./showcase";
 
 // Same-origin proxy is the safe local/network default. A loopback URL would
 // resolve on the visitor's device and breaks phones or another laptop on LAN.
@@ -6,6 +7,14 @@ const API_BASE = import.meta.env.VITE_LUNARBIT_API_URL ?? "";
 
 function publicApiUrl(path: string): string {
   return API_BASE ? `${API_BASE}${path}` : `/api/public${path}`;
+}
+
+/**
+ * A static build reads files exported from the graph (scripts/export_public_site.py) instead of
+ * calling an API; read at call time so tests can switch it, and inlined by Vite in a build.
+ */
+function staticData(): boolean {
+  return import.meta.env.VITE_LUNARBIT_STATIC_DATA === "enabled";
 }
 
 async function fetchWithRetry(input: RequestInfo | URL, init?: RequestInit, attempts = 3): Promise<Response> {
@@ -163,7 +172,8 @@ export async function streamPrivateChat(
 }
 
 export async function fetchPublicSnapshot(signal?: AbortSignal): Promise<PublicSnapshotPayload> {
-  const response = await fetchWithRetry(publicApiUrl("/snapshot"), { signal });
+  const url = staticData() ? "/data/snapshot.json" : publicApiUrl("/snapshot");
+  const response = await fetchWithRetry(url, { signal });
   if (!response.ok) throw new Error(`snapshot request failed: ${response.status}`);
   return (await response.json()) as PublicSnapshotPayload;
 }
@@ -188,6 +198,12 @@ export interface PublicShowcaseAnswerPayload {
  * private chat.
  */
 export async function fetchShowcaseAnswer(question: string, signal?: AbortSignal): Promise<PublicShowcaseAnswerPayload> {
+  if (staticData()) {
+    // the static site matches the question here and fetches that reviewed answer as a file
+    const response = await fetchWithRetry(`/data/showcase/${showcaseAnswerKey(question) ?? "abstained"}.json`, { signal });
+    if (!response.ok) throw new Error(`showcase request failed: ${response.status}`);
+    return (await response.json()) as PublicShowcaseAnswerPayload;
+  }
   const response = await fetchWithRetry(publicApiUrl("/showcase-answer"), {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -213,10 +229,10 @@ export async function fetchPublicMerchantNeighborhood(
   if (!/^pub:node:[a-j]{12}$/.test(merchantId)) {
     throw new Error("invalid public merchant identifier");
   }
-  const response = await fetchWithRetry(
-    publicApiUrl(`/merchant/${encodeURIComponent(merchantId)}/neighborhood`),
-    { signal },
-  );
+  const url = staticData()
+    ? `/data/merchant/${merchantId.slice("pub:node:".length)}.json`
+    : publicApiUrl(`/merchant/${encodeURIComponent(merchantId)}/neighborhood`);
+  const response = await fetchWithRetry(url, { signal });
   if (!response.ok) throw new Error(`merchant neighborhood request failed: ${response.status}`);
   return (await response.json()) as PublicSnapshotPayload;
 }
