@@ -37,6 +37,7 @@ from lunarbit.api_contracts import (
     PublicMerchantNeighborhoodSource,
     PublicQueryPlan,
     PublicShowcaseAnswer,
+    PublicShowcaseFile,
     PublicSnapshotSource,
     QueryPlanRequest,
     ReadinessResponse,
@@ -212,6 +213,32 @@ def _showcase_answer_key(question: str) -> str | None:
     ):
         return "price-history"
     return None
+
+
+def public_showcase_file(answer_key: str | None) -> PublicShowcaseFile:
+    """The reviewed answer for a showcase scenario, or the abstention when there is none.
+
+    The showcase endpoint wraps it with the question's plan; the static site serves it as a file.
+    """
+    browser_boundary = (
+        "Private GraphRAG retrieval and source records are never available in the browser."
+    )
+    if answer_key is None:
+        return PublicShowcaseFile(
+            status="abstained",
+            limitations=(
+                "This public console answers only reviewed synthetic showcase scenarios.",
+                browser_boundary,
+            ),
+        )
+    return PublicShowcaseFile(
+        status="verified",
+        answer=_DEMO_ANSWERS[answer_key],
+        limitations=(
+            "The result is a reviewed synthetic demonstration, not a query over personal records.",
+            browser_boundary,
+        ),
+    )
 
 
 def _default_snapshot() -> PublicSnapshot:
@@ -554,35 +581,13 @@ def create_app(
         started = monotonic()
         question = enforce_question_guardrail(request.question)
         plan = _public_query_plan(question)
-        answer_key = _showcase_answer_key(question)
-        if answer_key is None:
-            response = PublicShowcaseAnswer(
-                status="abstained",
-                plan=plan,
-                limitations=(
-                    "This public console answers only reviewed synthetic showcase scenarios.",
-                    (
-                        "Private GraphRAG retrieval and source records are never available "
-                        "in the browser."
-                    ),
-                ),
-            )
-        else:
-            response = PublicShowcaseAnswer(
-                status="verified",
-                plan=plan,
-                answer=_DEMO_ANSWERS[answer_key],
-                limitations=(
-                    (
-                        "The result is a reviewed synthetic demonstration, not a query over "
-                        "personal records."
-                    ),
-                    (
-                        "Private GraphRAG retrieval and source records are never available "
-                        "in the browser."
-                    ),
-                ),
-            )
+        reply = public_showcase_file(_showcase_answer_key(question))
+        response = PublicShowcaseAnswer(
+            status=reply.status,
+            plan=plan,
+            answer=reply.answer,
+            limitations=reply.limitations,
+        )
         assert_public_payload(response.model_dump(mode="json"))
         record_trace(
             http_request,

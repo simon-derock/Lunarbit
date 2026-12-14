@@ -180,6 +180,17 @@ class PublicDemoAnswer(ContractModel):
     limitations: tuple[str, ...]
 
 
+class PublicShowcaseFile(ContractModel):
+    """What a visitor sees for a public question: a reviewed answer, or an abstention.
+
+    The static site serves one of these per reviewed scenario, plus the abstention, as a file.
+    """
+
+    status: Literal["verified", "abstained"]
+    answer: PublicDemoAnswer | None = None
+    limitations: tuple[str, ...]
+
+
 class PublicShowcaseAnswer(ContractModel):
     """A bounded, public-only answer for one reviewed synthetic scenario."""
 
