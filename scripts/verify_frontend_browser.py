@@ -163,7 +163,7 @@ def _tool(page: Any, name: str) -> Any:
 
 
 def _check_shell(page: Any, config: BrowserConfig) -> None:
-    with page.expect_response(lambda reply: reply.url.endswith("/snapshot")) as loaded:
+    with page.expect_response(lambda reply: _is_snapshot(reply.url)) as loaded:
         page.goto(config.url, wait_until="domcontentloaded")
     _wait_for_graph(page)
     if config.require_live_graph:
@@ -408,6 +408,25 @@ _CANVAS_CHANGES = """async () => {
 }"""
 
 
+# The graph comes from the public API, or in a static build from files the export wrote
+# (scripts/export_public_site.py); the checks accept either.
+_SNAPSHOT_ROUTES = ("**/snapshot", "**/data/snapshot.json")
+_NEIGHBORHOOD_ROUTES = ("**/neighborhood", "**/data/merchant/*.json")
+
+
+def _is_snapshot(url: str) -> bool:
+    return url.endswith(("/snapshot", "/data/snapshot.json"))
+
+
+def _is_showcase(url: str) -> bool:
+    return url.endswith("/showcase-answer") or "/data/showcase/" in url
+
+
+def _route_all(page: Any, patterns: tuple[str, ...], handler: Any) -> None:
+    for pattern in patterns:
+        page.route(pattern, handler)
+
+
 def _fixture_snapshot(title_prefix: str = "", merchant: bool = False) -> dict[str, Any]:
     """A fixed public graph for the checks that tap nodes, whatever graph the API serves.
 
@@ -457,8 +476,9 @@ def _fixture_snapshot(title_prefix: str = "", merchant: bool = False) -> dict[st
 
 def _serve_fixture(page: Any, title_prefix: str = "", merchant: bool = False) -> None:
     body = json.dumps(_fixture_snapshot(title_prefix, merchant))
-    page.route(
-        "**/snapshot",
+    _route_all(
+        page,
+        _SNAPSHOT_ROUTES,
         lambda route: route.fulfill(status=200, content_type="application/json", body=body),
     )
 
@@ -617,7 +637,8 @@ def _check_click_after_pan(page: Any) -> None:
             )
             _clear_selection(page, compact=False)
     finally:
-        page.unroute("**/snapshot")
+        for pattern in _SNAPSHOT_ROUTES:
+            page.unroute(pattern)
 
 
 def _check_shaky_tap(browser: Any, url: str) -> None:
@@ -705,7 +726,7 @@ def _check_failure_state(browser: Any, url: str) -> None:
 
     try:
         page = context.new_page()
-        page.route("**/snapshot", answer)
+        _route_all(page, _SNAPSHOT_ROUTES, answer)
         page.goto(url, wait_until="domcontentloaded")
         notice = page.get_by_text("live graph unavailable", exact=False)
         notice.wait_for(state="visible", timeout=15_000)
@@ -719,7 +740,7 @@ def _check_failure_state(browser: Any, url: str) -> None:
         _assert(retry.count() == 1, "the failure state offers no way to try again")
         state["failing"] = False
         with page.expect_response(
-            lambda response: response.url.endswith("/snapshot") and response.status == 200,
+            lambda response: _is_snapshot(response.url) and response.status == 200,
             timeout=15_000,
         ):
             retry.click()
@@ -744,8 +765,9 @@ def _check_merchant_error(browser: Any, url: str) -> None:
     try:
         page = context.new_page()
         _serve_fixture(page, merchant=True)
-        page.route(
-            "**/neighborhood",
+        _route_all(
+            page,
+            _NEIGHBORHOOD_ROUTES,
             lambda route: route.fulfill(
                 status=404, content_type="application/json", body='{"detail":"not found"}'
             ),
@@ -784,14 +806,14 @@ def _check_public_ask(page: Any) -> None:
         ask = page.get_by_label("Ask Lunarbit")
         answer = page.locator(".ask-answer")
         ask.fill("Did discounts offset platform and delivery fees?")
-        with page.expect_response(lambda reply: reply.url.endswith("/showcase-answer")):
+        with page.expect_response(lambda reply: _is_showcase(reply.url)):
             ask.press("Enter")
         answer.wait_for(state="visible", timeout=5_000)
         _assert(
             "offset" in answer.inner_text().lower(), "the reviewed showcase answer is not shown"
         )
         ask.fill("What did I order last Friday?")
-        with page.expect_response(lambda reply: reply.url.endswith("/showcase-answer")):
+        with page.expect_response(lambda reply: _is_showcase(reply.url)):
             ask.press("Enter")
         page.wait_for_timeout(300)
         _assert(
