@@ -8,6 +8,8 @@ from collections.abc import Iterable
 _APPROVED_DATA_PATHS = frozenset({"data/public/README.md", "data/evals/README.md"})
 # Graph exports and their recovery copies hold every node property, private fields included.
 _PRIVATE_EXPORT_ROOTS = ("database/", "recover/")
+# The static site's data is exported from the graph for each deploy; it is never committed.
+_GENERATED_EXPORT_ROOTS = ("frontend/public/data/",)
 _PRIVATE_SUFFIXES = (".eml", ".key", ".mbox", ".pdf", ".pem", ".zip")
 # Conversation and checkpoint stores hold private questions and answers, including their
 # SQLite write-ahead and shared-memory sidecars.
@@ -31,7 +33,7 @@ def prohibited_tracked_paths(paths: Iterable[str]) -> tuple[str, ...]:
         if normalized.startswith("data/") and normalized not in _APPROVED_DATA_PATHS:
             prohibited.add(normalized)
             continue
-        if normalized.startswith(_PRIVATE_EXPORT_ROOTS):
+        if normalized.startswith(_PRIVATE_EXPORT_ROOTS + _GENERATED_EXPORT_ROOTS):
             prohibited.add(normalized)
             continue
         if normalized.casefold().endswith(tuple(_PRIVATE_SUFFIXES)) or _DATABASE_FILE.search(

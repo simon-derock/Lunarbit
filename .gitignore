@@ -9,6 +9,8 @@
 # Graph exports and their recovery copies hold the full private graph.
 /database/
 /recover/
+# exported from the graph for each static deploy (scripts/export_public_site.py)
+/frontend/public/data/
 
 # Never commit source communications, invoices, or archive containers.
 *.pdf
