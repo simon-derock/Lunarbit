@@ -84,3 +84,20 @@ def test_repository_hygiene_rejects_private_graph_exports() -> None:
         "database/data/nodes.json",
         "recover/aura_export/edges.json",
     )
+
+
+def test_repository_hygiene_rejects_the_generated_public_site_export() -> None:
+    """The static site's data is regenerated from the graph for each deploy, never committed."""
+    prohibited = prohibited_tracked_paths(
+        (
+            "frontend/public/data/snapshot.json",
+            "frontend/public/data/merchant/abcdefghijab.json",
+            "frontend/public/favicon.svg",
+            "frontend/public/_headers",
+        )
+    )
+
+    assert prohibited == (
+        "frontend/public/data/merchant/abcdefghijab.json",
+        "frontend/public/data/snapshot.json",
+    )
