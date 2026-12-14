@@ -338,3 +338,51 @@ describe("SSE protocol parser", () => {
     fetchMock.mockRestore();
   });
 });
+
+describe("static data build", () => {
+  function served(body: unknown) {
+    return vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+      new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } }),
+    );
+  }
+
+  it("reads the exported overview, merchant neighbourhoods and showcase answers as files", async () => {
+    vi.stubEnv("VITE_LUNARBIT_STATIC_DATA", "enabled");
+    const fetchMock = served({ status: "verified", answer: null, limitations: [] });
+    try {
+      await fetchPublicSnapshot();
+      await fetchPublicMerchantNeighborhood("pub:node:abcdefghijab");
+      await fetchShowcaseAnswer("Did discounts offset delivery fees?");
+      await fetchShowcaseAnswer("How did the price change over time?");
+      await fetchShowcaseAnswer("What did I order last Friday?");
+      const urls = fetchMock.mock.calls.map(([url]) => String(url));
+      expect(urls).toEqual([
+        "/data/snapshot.json",
+        "/data/merchant/abcdefghijab.json",
+        "/data/showcase/fee-offset.json",
+        "/data/showcase/price-history.json",
+        "/data/showcase/abstained.json",
+      ]);
+      // the question stays in the browser: plain GETs of fixed files, with no body
+      for (const [, init] of fetchMock.mock.calls) {
+        expect(init?.method ?? "GET").toBe("GET");
+        expect(init?.body).toBeUndefined();
+      }
+    } finally {
+      fetchMock.mockRestore();
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("still refuses a malformed merchant alias before any request", async () => {
+    vi.stubEnv("VITE_LUNARBIT_STATIC_DATA", "enabled");
+    const fetchMock = served({});
+    try {
+      await expect(fetchPublicMerchantNeighborhood("../snapshot")).rejects.toThrow("invalid");
+      expect(fetchMock).not.toHaveBeenCalled();
+    } finally {
+      fetchMock.mockRestore();
+      vi.unstubAllEnvs();
+    }
+  });
+});
