@@ -1,0 +1,14 @@
+[
+  {"question": "Did discounts offset platform and delivery fees?", "key": "fee-offset"},
+  {"question": "Did promotions cover the delivery charge?", "key": "fee-offset"},
+  {"question": "DISCOUNT VS FEE", "key": "fee-offset"},
+  {"question": "How did the price of chicken biryani change over time?", "key": "price-history"},
+  {"question": "What was the cost history at Velan's Kitchen?", "key": "price-history"},
+  {"question": "Compare the amount I paid each year", "key": "price-history"},
+  {"question": "Is the price comparable across periods?", "key": "price-history"},
+  {"question": "What did I order last Friday?", "key": null},
+  {"question": "Which restaurants have the most orders?", "key": null},
+  {"question": "How much delivery fee did I pay?", "key": null},
+  {"question": "Show the price", "key": null},
+  {"question": "", "key": null}
+]
