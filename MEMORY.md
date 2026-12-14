@@ -2,12 +2,12 @@
 
 ## Session handoff
 
-- Last updated: 2026-12-12
-- Active phase: Product hardening. The stellium formation-engine port into `/frontend` is complete (worker-settled layout with one shared physics definition, core-first bloom intro, chrome-aware camera framing, per-graph label work); Lunarbit's styles, themes, and the Cortex/Cerise default are unchanged. Every console control now rides in one small floating toolbar at the foot of the screen on desktop and phones, with a matching Ask pill; phones and tablets below 1024 px open sheets from it (see the 2026-12-06 decisions). Taps and clicks now pick from live positions, the page never scrolls or bounces, touch screens get no sticky hover, ambient motion stays on the compositor, reduced motion holds the graph still, and a failed load can be retried (see the 2026-12-07 decisions). The public site is ready to deploy: the private chat stays closed, Ask uses the reviewed showcase, pseudonyms are keyed, rate limits count visitors, and the site ships hardened headers without source maps (see `docs/DEPLOYMENT.md`, "Public site in five steps"). On 2026-12-12 the graph was restored into the owner's new Aura instance and verified (see the 2026-12-12 decision). Next: the owner copies the Neo4j values into the GitHub `production` secrets, then the deployment accounts.
+- Last updated: 2026-12-14
+- Active phase: Product hardening. The stellium formation-engine port into `/frontend` is complete (worker-settled layout with one shared physics definition, core-first bloom intro, chrome-aware camera framing, per-graph label work); Lunarbit's styles, themes, and the Cortex/Cerise default are unchanged. Every console control now rides in one small floating toolbar at the foot of the screen on desktop and phones, with a matching Ask pill; phones and tablets below 1024 px open sheets from it (see the 2026-12-06 decisions). Taps and clicks now pick from live positions, the page never scrolls or bounces, touch screens get no sticky hover, ambient motion stays on the compositor, reduced motion holds the graph still, and a failed load can be retried (see the 2026-12-07 decisions). The public site is ready to deploy: the private chat stays closed, Ask uses the reviewed showcase, pseudonyms are keyed, rate limits count visitors, and the site ships hardened headers without source maps (see `docs/DEPLOYMENT.md`, "Public site in five steps"). On 2026-12-12 the graph was restored into the owner's new Aura instance and verified (see the 2026-12-12 decision). On 2026-12-14 the owner chose Netlify alone for the public site, so it deploys as a static export of the graph (see the 2026-12-14 decision). Next: the owner's Netlify login, then the first deploy and the custom domain.
 - Current branch: `main`, pushed to `origin/main` (`https://github.com/simon-derock/Lunarbit.git`, public).
 - Workspace: a fresh clone made on 2026-10-06. The earlier checkout, its private `data/` corpus, and its processed archives no longer exist; Git history is complete.
-- Last verified commit: `6bfd2a4` (`build(frontend): type-check with TypeScript 7`).
-- Last passing local checks (2026-12-12, Python 3.12.3, Node 22.18): `uv lock --check`, Ruff format/lint, strict MyPy across 47 modules, 415 Python tests with the CI flags, repository hygiene, 83 frontend Vitest tests, TypeScript/Vite production build, the private-key marker scan of `frontend/dist`, `npm audit` (none), `scripts/verify_frontend_browser.py --strict` and `scripts/verify_public_release.py` against the public API on Aura, and `scripts/verify_deployment_config.py` with the production origin.
+- Last verified commit: `b5c3371` (`docs(deploy): make the static Netlify export the public site's path`).
+- Last passing local checks (2026-12-14, Python 3.12.3, Node 22.18): `uv lock --check`, Ruff format/lint (uncached), strict MyPy across 47 modules, 436 Python tests with the CI flags, repository hygiene, 99 frontend Vitest tests, TypeScript/Vite production build, the private-key marker scan of `frontend/dist`, `npm audit` (none), `scripts/verify_frontend_browser.py --strict` and `scripts/verify_public_release.py` against the public API on Aura, and `scripts/verify_deployment_config.py` with the production origin; on 2026-12-14 the full browser contract on the static build of a real export (`--require-live-graph --channel chrome`) and the site exposure audit on it, served Netlify-style.
 - Live checks (2026-12-12, against the restored Aura instance from this machine): restore counts, schema, a vector search, `scripts/audit_graph_integrity.py`, the Live Aura Smoke contract (SSE answer verified with 50 citations, HITL review and resume) on `scripts/serve_api.py --production`, hybrid retrieval (30 dense, 30 lexical, verified), and the graph heartbeat. In CI, after the owner replaced the `production` secrets (2026-12-12), Live Aura Smoke and the Graph Heartbeat (54,094 nodes, 86,172 relationships) both passed.
 - Earlier sessions: the agent transcripts that produced commits up to `c1fe79f` (2026-10-06) were lost. The 2026-10-05 parallel security audits landed as `1787d7c`..`c1fe79f`; their full reports did not survive.
 
@@ -26,7 +26,7 @@
 - Local graph: the 2026-12-06 container `lunarbit-restore-neo4j` is superseded by Aura and stopped; its throwaway password is gone, so recreate it from the export if a local graph is needed again. The older volume `lunarbit_neo4j_data` (2026-08-11) is untouched.
 - Blocked:
   - The project disk (`/media/simon/95a57c…`, 92 GB) is full: about 60 MB free on 2026-12-12, almost all of it the owner's other projects. Builds, installs and SQLite writes there can fail; mypy's cache now goes to the scratchpad. Freeing space is the owner's call.
-  - Deployment needs the owner's accounts: Vercel, a container host for `Dockerfile.public`, and the `lunarbit` CNAME at the domain's DNS host. No hosting CLI is installed here.
+  - The first deploy needs the owner's Netlify login (`npx netlify-cli login`); no Netlify credentials exist on this machine. Then `scripts/deploy_static_site.sh` and the custom domain (Netlify DNS records and certifies it itself).
   - The graph export is the only remaining copy of the corpus. Scripts that read `data/` cannot be rerun.
   - Repository-boundary violation (open, owner decision): commit `495f033` (2026-09-02) tracked `samples/` (provenance-unknown images and `samples/ref/` reference code) and the multi-key `scripts/run_mistral_agentic_chunking.py`, contradicting the 2026-08-25 licensing decision. No secrets were found. Options: untrack, purge history, or confirm redistribution rights.
 - Last live graph audit (2026-12-12 on the restored instance, identical to 2026-10-05): `orders_with_conflicting_merchant_paths` 0; `food_orders_missing_outlet` 26 (legitimate direct Zomato links); `orders_with_multiple_outlets` 27 (two Swiggy listings of one restaurant, provenance rather than conflict); `numeric_only_item_names` 19 (fee cells; governed item queries filter them); one intentionally quarantined food order.
@@ -75,7 +75,7 @@ Copy the XML below as initialization context when handing Lunarbit to another co
   <verification>
     <toolchain>Python 3.12 (uv sync --locked --python 3.12 --extra dev --extra api --extra graph --extra agent); Node 22 for /frontend (the system Node 18 is too old for Vite 8 and Vitest 4).</toolchain>
     <commands>uv lock --check; .venv/bin/ruff format --check src scripts tests; .venv/bin/ruff check src scripts tests; .venv/bin/mypy --strict --no-incremental src; PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 LANGGRAPH_STRICT_MSGPACK=true .venv/bin/pytest -p pytest_timeout -q -x --timeout=60; .venv/bin/python scripts/verify_repository_hygiene.py; cd frontend &amp;&amp; npm test -- --run &amp;&amp; npm run build</commands>
-    <expected>All gates clean: 415 Python tests and 83 frontend tests passing, and a successful TypeScript/Vite production build.</expected>
+    <expected>All gates clean: 436 Python tests and 99 frontend tests passing, and a successful TypeScript/Vite production build.</expected>
     <review>Run git diff --check, inspect the staged diff, and confirm no private paths or credentials before every commit.</review>
   </verification>
   <git>
@@ -90,19 +90,27 @@ Copy the XML below as initialization context when handing Lunarbit to another co
     <on_start>Inspect status, recent log, MEMORY.md, PLAN.md, and this handoff. Restore the graph from the export rather than restarting extraction or LLM calls.</on_start>
     <on_failure>Capture the exact command/error, preserve artifacts, isolate the smallest failing test, and update MEMORY.md with the decision and next safe action. Ask the user before frontend visual changes, new providers, deployment, destructive cleanup, or scope expansion.</on_failure>
   </recovery>
-  <next>Deploy with the owner's accounts and run the site, release and browser checks against the live URLs, then resolve the samples/ and multi-key runner boundary violation. Keep this XML synchronized whenever architecture, commands, metrics, or Git policy changes.</next>
+  <next>After the owner's Netlify login, create the site unlinked, run scripts/deploy_static_site.sh, add the custom domain and rerun the exposure and browser checks on it, then resolve the samples/ and multi-key runner boundary violation. Keep this XML synchronized whenever architecture, commands, metrics, or Git policy changes.</next>
 </lunarbit_handoff>
 ```
 
 ## Next actions — ordered
 
-1. Deploy the public site by `docs/DEPLOYMENT.md` ("Public site in five steps") once the owner provides the Vercel and container-host accounts and the DNS record; then run the site exposure, release and browser checks against the live URLs.
+1. Deploy the public site by `docs/DEPLOYMENT.md` ("Public site on Netlify") once the owner has logged in to Netlify: create the site unlinked, run `scripts/deploy_static_site.sh <site> https://<site>`, add the custom domain, and rerun the exposure and browser checks against it.
 2. Resolve the tracked `samples/` and multi-key runner violation recorded under Blocked (owner decision).
 3. Complete a human-reviewed language-quality golden set and measure answer/citation/abstention regressions.
 4. Run a fresh security and privacy review before release; the 2026-10-05 audit reports did not survive.
 5. Complete the cloud release rehearsal (durable session volume, monitoring, backups, rollback) and record the image digest and schema/index versions.
 
 ## Decisions — append-only, newest first
+
+### 2026-12-14 — Serve the public site from Netlify alone, as a static export
+
+- Decision: The owner wants one service, and the domain's DNS is already on Netlify. Netlify runs no Python, so the public site becomes a static export: `scripts/export_public_site.py` writes the overview, every overview merchant's neighbourhood and the reviewed showcase files (`PublicShowcaseFile`, shared with the API through `public_showcase_file`) into the ignored `frontend/public/data`; a build with `VITE_LUNARBIT_STATIC_DATA=enabled` reads them, and `frontend/showcase.ts` matches Ask questions in the browser against the table in `tests/fixtures/showcase_questions.json`, which also pins the API's rule. `frontend/public/_headers` mirrors `vercel.json` (held equal by a test). `scripts/deploy_static_site.sh` exports, builds, deploys with netlify-cli 27.29.0 and checks the live site. The Vercel and container-host path stays documented as the live-API alternative.
+- Rationale: The graph no longer changes (the corpus is lost) and the public site already serves only a bounded projection and two reviewed synthetic answers, so a static copy loses nothing visitors see; it removes the API, its rate limits and every credential from the public host, costs nothing, and keeps the question in the browser.
+- Alternatives rejected: Netlify plus a container host (two services); porting the projection to Netlify Functions in TypeScript (reimplements the privacy boundary); committing the export (a second copy in public history); a Git-linked Netlify build (no data in the repository).
+- Validation performed: The parity table in both languages; export tests (exact files, refusal to overwrite foreign folders, atomic replacement, publish-check failures keep the previous export); a real export (320 nodes, 82 edges, 24 neighbourhoods, 3 showcase files, 1.8 MB) with no emails, phones, private fields or raw IDs; the full browser contract and exposure audit on the static build served Netlify-style; the API mode's contract unchanged.
+- Revisit trigger: The public graph has to change between deploys, or the public Ask has to answer beyond the reviewed scenarios.
 
 ### 2026-12-12 — Take the major dependency upgrades that pass every gate
 
@@ -255,6 +263,7 @@ Settled decisions moved verbatim to [`docs/adr/decision-log.md`](docs/adr/decisi
 - Do not trust a cached Ruff pass for a test written before its module existed; run `ruff check --no-cache` before pushing (CI failed I001 on 8e0deef).
 - Do not open a long-lived Neo4j driver with `GraphDatabase.driver` directly; use `lunarbit.neo4j_driver.open_service_driver`, or idle connection drops turn into 503s.
 - Do not assume an Aura database is named `neo4j`: new instances use the instance ID; copy `NEO4J_DATABASE` from the credentials.
+- Do not link the Netlify site to Git or commit `frontend/public/data/`: the data is exported per deploy and must never enter public history.
 - Do not expose the Vite dev server beyond the machine: it serves project files (`verify_site_exposure.py` flags it).
 - Do not write a browser check that needs nodes from the API's graph: CI seeds two nodes (9402dcc failed that way). Route `_fixture_snapshot()` into the page.
 - Do not let the live engine move a placed layout when there is no intro to hide it: the worker ends with the repulsion cooled, and the engine restarts it at full strength.
