@@ -10,7 +10,7 @@ requires-python = ">=3.12"
 dependencies = [
   "pillow>=12,<13",
   "pydantic>=2.12,<3",
-  "pymupdf>=1.26,<2",
+  "pymupdf>=1.26,<3",
 ]
 
 [project.optional-dependencies]
