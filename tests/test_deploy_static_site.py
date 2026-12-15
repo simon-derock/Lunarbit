@@ -19,7 +19,12 @@ def test_it_exports_builds_deploys_and_then_checks_the_live_site_in_that_order()
     assert "set -euo pipefail" in text
     steps = [
         _step(text, "git diff --quiet HEAD"),
-        _step(text, "scripts/export_public_site.py --out frontend/public/data"),
+        # the export imports the API package and the Neo4j driver, which a fresh machine lacks
+        _step(
+            text,
+            "uv run --extra api --extra graph --env-file .env python "
+            "scripts/export_public_site.py --out frontend/public/data",
+        ),
         _step(text, "VITE_LUNARBIT_STATIC_DATA=enabled npm run build"),
         _step(text, "netlify-cli@"),
         _step(text, "scripts/verify_site_exposure.py"),
