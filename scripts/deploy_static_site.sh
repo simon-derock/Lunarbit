@@ -25,7 +25,7 @@ if ! git diff --quiet HEAD; then
 fi
 revision="$(git rev-parse --short HEAD)"
 
-uv run --env-file .env python scripts/export_public_site.py --out frontend/public/data
+uv run --extra api --extra graph --env-file .env python scripts/export_public_site.py --out frontend/public/data
 (cd frontend && npm ci --no-audit --no-fund && VITE_LUNARBIT_STATIC_DATA=enabled npm run build)
 
 # the build must carry the graph data and the header policy, and no source maps
