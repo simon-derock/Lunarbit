@@ -37,7 +37,9 @@ leaves the browser, and anything else abstains. The private chat is not part of 
    check with `--require-live-graph` against the live URL. Rerun it whenever the graph changes.
 4. **Domain.** In the site's domain settings, add the custom domain. When the parent domain's
    DNS is on Netlify DNS, Netlify creates the record and issues the HTTPS certificate itself;
-   otherwise create the CNAME it shows at the DNS host. Then rerun the two checks the script
+   otherwise create the CNAME it shows at the DNS host. Turn on **Force HTTPS** (or
+   `netlify-cli api updateSite` with `{"force_ssl": true}`): until then plain HTTP is served
+   instead of redirected, which the exposure audit rejects. Then rerun the two checks the script
    ends with against the custom domain.
 5. **CI secrets.** Point the GitHub `production` environment at the graph, so Live Aura Smoke
    and the Graph Heartbeat run against it. From the repository root, without printing them:
