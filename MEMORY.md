@@ -2,13 +2,14 @@
 
 ## Session handoff
 
-- Last updated: 2026-12-14
-- Active phase: Product hardening. The stellium formation-engine port into `/frontend` is complete (worker-settled layout with one shared physics definition, core-first bloom intro, chrome-aware camera framing, per-graph label work); Lunarbit's styles, themes, and the Cortex/Cerise default are unchanged. Every console control now rides in one small floating toolbar at the foot of the screen on desktop and phones, with a matching Ask pill; phones and tablets below 1024 px open sheets from it (see the 2026-12-06 decisions). Taps and clicks now pick from live positions, the page never scrolls or bounces, touch screens get no sticky hover, ambient motion stays on the compositor, reduced motion holds the graph still, and a failed load can be retried (see the 2026-12-07 decisions). The public site is ready to deploy: the private chat stays closed, Ask uses the reviewed showcase, pseudonyms are keyed, rate limits count visitors, and the site ships hardened headers without source maps (see `docs/DEPLOYMENT.md`, "Public site in five steps"). On 2026-12-12 the graph was restored into the owner's new Aura instance and verified (see the 2026-12-12 decision). On 2026-12-14 the owner chose Netlify alone for the public site, so it deploys as a static export of the graph (see the 2026-12-14 decision). Next: the owner's Netlify login, then the first deploy and the custom domain.
+- Last updated: 2026-12-16
+- Active phase: Product hardening. The stellium formation-engine port into `/frontend` is complete (worker-settled layout with one shared physics definition, core-first bloom intro, chrome-aware camera framing, per-graph label work); Lunarbit's styles, themes, and the Cortex/Cerise default are unchanged. Every console control now rides in one small floating toolbar at the foot of the screen on desktop and phones, with a matching Ask pill; phones and tablets below 1024 px open sheets from it (see the 2026-12-06 decisions). Taps and clicks now pick from live positions, the page never scrolls or bounces, touch screens get no sticky hover, ambient motion stays on the compositor, reduced motion holds the graph still, and a failed load can be retried (see the 2026-12-07 decisions). The public site is ready to deploy: the private chat stays closed, Ask uses the reviewed showcase, pseudonyms are keyed, rate limits count visitors, and the site ships hardened headers without source maps (see `docs/DEPLOYMENT.md`, "Public site in five steps"). On 2026-12-12 the graph was restored into the owner's new Aura instance and verified (see the 2026-12-12 decision). On 2026-12-14 the owner chose Netlify alone for the public site, so it deploys as a static export of the graph (see the 2026-12-14 decision). It went live on 2026-12-16 as Netlify site `lunarbit-392` on the owner's subdomain, with HTTPS forced. Next: the owner decisions under Blocked.
 - Current branch: `main`, pushed to `origin/main` (`https://github.com/simon-derock/Lunarbit.git`, public).
 - Workspace: a fresh clone made on 2026-10-06. The earlier checkout, its private `data/` corpus, and its processed archives no longer exist; Git history is complete.
-- Last verified commit: `b5c3371` (`docs(deploy): make the static Netlify export the public site's path`).
+- Last verified commit: `09ea3b9` (`fix: install the API and graph extras for the deploy's export step`), deployed to production on 2026-12-16.
 - Last passing local checks (2026-12-14, Python 3.12.3, Node 22.18): `uv lock --check`, Ruff format/lint (uncached), strict MyPy across 47 modules, 436 Python tests with the CI flags, repository hygiene, 99 frontend Vitest tests, TypeScript/Vite production build, the private-key marker scan of `frontend/dist`, `npm audit` (none), `scripts/verify_frontend_browser.py --strict` and `scripts/verify_public_release.py` against the public API on Aura, and `scripts/verify_deployment_config.py` with the production origin; on 2026-12-14 the full browser contract on the static build of a real export (`--require-live-graph --channel chrome`) and the site exposure audit on it, served Netlify-style.
 - Live checks (2026-12-12, against the restored Aura instance from this machine): restore counts, schema, a vector search, `scripts/audit_graph_integrity.py`, the Live Aura Smoke contract (SSE answer verified with 50 citations, HITL review and resume) on `scripts/serve_api.py --production`, hybrid retrieval (30 dense, 30 lexical, verified), and the graph heartbeat. In CI, after the owner replaced the `production` secrets (2026-12-12), Live Aura Smoke and the Graph Heartbeat (54,094 nodes, 86,172 relationships) both passed.
+- Live site (2026-12-16, Netlify `lunarbit-392`, the owner's subdomain): the deploy script's export (320 nodes, 24 neighbourhoods), then against the custom domain the site exposure audit (HTTPS redirect included) and the full browser contract with `--require-live-graph --channel chrome`; all eight security headers served, `_headers` not served, the account's wildcard Let's Encrypt certificate valid to 2027-03-02.
 - Earlier sessions: the agent transcripts that produced commits up to `c1fe79f` (2026-10-06) were lost. The 2026-10-05 parallel security audits landed as `1787d7c`..`c1fe79f`; their full reports did not survive.
 
 ## Current state
@@ -26,7 +27,6 @@
 - Local graph: the 2026-12-06 container `lunarbit-restore-neo4j` is superseded by Aura and stopped; its throwaway password is gone, so recreate it from the export if a local graph is needed again. The older volume `lunarbit_neo4j_data` (2026-08-11) is untouched.
 - Blocked:
   - The project disk (`/media/simon/95a57c…`, 92 GB) is full: about 60 MB free on 2026-12-12, almost all of it the owner's other projects. Builds, installs and SQLite writes there can fail; mypy's cache now goes to the scratchpad. Freeing space is the owner's call.
-  - The first deploy needs the owner's Netlify login (`npx netlify-cli login`); no Netlify credentials exist on this machine. Then `scripts/deploy_static_site.sh` and the custom domain (Netlify DNS records and certifies it itself).
   - The graph export is the only remaining copy of the corpus. Scripts that read `data/` cannot be rerun.
   - Repository-boundary violation (open, owner decision): commit `495f033` (2026-09-02) tracked `samples/` (provenance-unknown images and `samples/ref/` reference code) and the multi-key `scripts/run_mistral_agentic_chunking.py`, contradicting the 2026-08-25 licensing decision. No secrets were found. Options: untrack, purge history, or confirm redistribution rights.
 - Last live graph audit (2026-12-12 on the restored instance, identical to 2026-10-05): `orders_with_conflicting_merchant_paths` 0; `food_orders_missing_outlet` 26 (legitimate direct Zomato links); `orders_with_multiple_outlets` 27 (two Swiggy listings of one restaurant, provenance rather than conflict); `numeric_only_item_names` 19 (fee cells; governed item queries filter them); one intentionally quarantined food order.
@@ -90,17 +90,16 @@ Copy the XML below as initialization context when handing Lunarbit to another co
     <on_start>Inspect status, recent log, MEMORY.md, PLAN.md, and this handoff. Restore the graph from the export rather than restarting extraction or LLM calls.</on_start>
     <on_failure>Capture the exact command/error, preserve artifacts, isolate the smallest failing test, and update MEMORY.md with the decision and next safe action. Ask the user before frontend visual changes, new providers, deployment, destructive cleanup, or scope expansion.</on_failure>
   </recovery>
-  <next>After the owner's Netlify login, create the site unlinked, run scripts/deploy_static_site.sh, add the custom domain and rerun the exposure and browser checks on it, then resolve the samples/ and multi-key runner boundary violation. Keep this XML synchronized whenever architecture, commands, metrics, or Git policy changes.</next>
+  <next>Redeploy with scripts/deploy_static_site.sh lunarbit-392 https://<subdomain> whenever the graph or frontend changes; resolve the samples/ and multi-key runner boundary violation. Keep this XML synchronized whenever architecture, commands, metrics, or Git policy changes.</next>
 </lunarbit_handoff>
 ```
 
 ## Next actions — ordered
 
-1. Deploy the public site by `docs/DEPLOYMENT.md` ("Public site on Netlify") once the owner has logged in to Netlify: create the site unlinked, run `scripts/deploy_static_site.sh <site> https://<site>`, add the custom domain, and rerun the exposure and browser checks against it.
-2. Resolve the tracked `samples/` and multi-key runner violation recorded under Blocked (owner decision).
-3. Complete a human-reviewed language-quality golden set and measure answer/citation/abstention regressions.
-4. Run a fresh security and privacy review before release; the 2026-10-05 audit reports did not survive.
-5. Complete the cloud release rehearsal (durable session volume, monitoring, backups, rollback) and record the image digest and schema/index versions.
+1. Resolve the tracked `samples/` and multi-key runner violation recorded under Blocked (owner decision).
+2. Complete a human-reviewed language-quality golden set and measure answer/citation/abstention regressions.
+3. Run a fresh security and privacy review before release; the 2026-10-05 audit reports did not survive.
+4. Complete the cloud release rehearsal (durable session volume, monitoring, backups, rollback) and record the image digest and schema/index versions.
 
 ## Decisions — append-only, newest first
 
