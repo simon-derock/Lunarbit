@@ -13,7 +13,7 @@ import {
   type Snapshot,
 } from "./graph";
 import { Icon } from "./icons";
-import { AnswerPanel, InsightStrip, LedgerPanel } from "./Insights";
+import { AnswerPanel, InsightDeck, InsightStrip, LedgerPanel, type DeckTab } from "./Insights";
 import { litNodeIds, type InsightFocus } from "./insights";
 import { Wordmark } from "./Wordmark";
 import { useMediaQuery, useViewportState } from "./viewport";
@@ -27,6 +27,7 @@ const EMPTY_SNAPSHOT: Snapshot = {
 };
 
 const SNAPSHOT_CACHE_KEY = "lunarbit.public.snapshot.v1";
+const DECK_HIDDEN_KEY = "lunarbit.insights.hidden";
 const LUNARBIT_PRODUCT_URL = "https://github.com/simon-derock/Lunarbit";
 // Private chat answers from personal records; only a private, access-controlled build turns it on.
 // Everywhere else Ask goes to the reviewed public showcase.
@@ -177,7 +178,15 @@ export function Console() {
   // money insights computed from the graph; without them the console keeps its plain plates
   const [insights, setInsights] = useState<PublicInsightsPayload | null>(null);
   const [insightFocus, setInsightFocus] = useState<InsightFocus | null>(null);
-  const [stripIndex, setStripIndex] = useState(0);
+  // compact screens open with the insight deck; hiding it is remembered for the visit
+  const [deckTab, setDeckTab] = useState<DeckTab>("ledger");
+  const [deckHidden, setDeckHidden] = useState(() => {
+    try { return window.sessionStorage.getItem(DECK_HIDDEN_KEY) === "1"; } catch { return false; }
+  });
+  const hideDeck = (hidden: boolean) => {
+    setDeckHidden(hidden);
+    try { window.sessionStorage.setItem(DECK_HIDDEN_KEY, hidden ? "1" : "0"); } catch { /* optional */ }
+  };
   const chatAbort = useRef<AbortController | null>(null);
   const merchantAbort = useRef<AbortController | null>(null);
   // Chrome over the canvas: the graph frames itself in the stage these leave free.
@@ -324,7 +333,7 @@ export function Console() {
     }
     return () => watch.disconnect();
     // conditional overlays mount with these; the observer follows size changes in between
-  }, [compact, selected, selectedEdge, tool, plates, merchantSnapshot, merchantLoading, merchantError, apiState, chatResult, showcase, insights]);
+  }, [compact, selected, selectedEdge, tool, plates, merchantSnapshot, merchantLoading, merchantError, apiState, chatResult, showcase, insights, deckHidden, deckTab]);
 
   const theme = THEMES.find((t) => t.id === themeId)!;
   const profile = GRAPH_PROFILES.find((p) => p.id === profileId)!;
@@ -736,22 +745,16 @@ export function Console() {
   };
   const shown = sheet ? sheets[sheet] : null;
 
-  // The nodes the open insight is about: the answer plate on desktop, the findings sheet on compact screens.
+  // Compact screens show the deck whenever nothing else holds the space above the toolbar.
+  const deckShown = Boolean(compact && shownInsights && !deckHidden && !shown && !showcase && !chatResult);
+  // The nodes the open insight is about: the answer plate on desktop; the deck's tab or the findings sheet on compact screens.
   const answerPlateShown = wide && plates.findings && !selected && !selectedEdge;
+  const compactFocus: InsightFocus | null = sheet === "findings" ? insightFocus : deckShown && deckTab !== "ledger" ? deckTab : null;
   const litIds = shownInsights
-    ? litNodeIds(shownInsights, compact ? (sheet === "findings" ? insightFocus : null) : answerPlateShown ? insightFocus ?? "ranking" : null)
+    ? litNodeIds(shownInsights, compact ? compactFocus : answerPlateShown ? insightFocus ?? "ranking" : null)
     : [];
-  const openInsight = (focus: InsightFocus) => {
-    setInsightFocus(focus);
-    setSelected(null);
-    setSelectedEdge(null);
-    setTool("findings");
-  };
-  const insightChips = compact && shownInsights && !shown && !showcase && !chatResult && (
-    <div className="insight-chips pointer-events-auto" aria-label="Ask the graph">
-      {shownInsights.ranking.length > 0 && <button type="button" className="insight-chip" onClick={() => openInsight("ranking")}>most ordered?</button>}
-      {shownInsights.bill && <button type="button" className="insight-chip" onClick={() => openInsight("bill")}>does a bill add up?</button>}
-    </div>
+  const insightDeck = deckShown && shownInsights && (
+    <InsightDeck insights={shownInsights} tab={deckTab} onTab={setDeckTab} onHide={() => hideDeck(true)} />
   );
 
   // On desktop the look menus and the filters hang above their tool.
@@ -897,8 +900,8 @@ export function Console() {
           </h1>
         </div>
 
-        {compact && shownInsights && !(merchantSnapshot || merchantLoading || merchantError) && (
-          <InsightStrip insights={shownInsights} index={stripIndex} onNext={() => setStripIndex((at) => at + 1)} />
+        {compact && shownInsights && deckHidden && !(merchantSnapshot || merchantLoading || merchantError) && (
+          <InsightStrip insights={shownInsights} onOpen={() => hideDeck(false)} />
         )}
 
         {compact && (merchantSnapshot || merchantLoading || merchantError) && (
@@ -999,7 +1002,7 @@ export function Console() {
           </section>
         )}
         {PRIVATE_CHAT ? answerCard : showcaseCard}
-        {insightChips}
+        {insightDeck}
         <div className="dock-bar">
           {toolbar}
           {askPill}

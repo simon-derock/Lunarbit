@@ -156,33 +156,75 @@ export function AnswerPanel({
   return <div className="insight-answer">{leadWithFocus && focus === "bill" ? parts.reverse() : parts}</div>;
 }
 
-/** One figure at a time under the wordmark on compact screens; a tap shows the next. */
-export function InsightStrip({ insights, index, onNext }: { insights: Insights; index: number; onNext: () => void }) {
-  const cards = [
-    { label: "bill checks", value: formatCount(insights.checks), detail: `${formatCount(insights.exact_checks)} exact · ${formatCount(insights.conflicting_checks)} conflicts kept` },
-    { label: "orders rebuilt", value: formatCount(insights.total_orders), detail: platformSplit(insights) },
-    { label: "restaurants", value: formatCount(insights.restaurants), detail: `resolved from ${formatCount(insights.outlets)} platform outlets` },
-    {
-      label: "from receipts",
-      value: formatCount(stage(insights, "emails") ?? 0),
-      detail: `emails → ${formatCount(stage(insights, "graph nodes") ?? 0)} graph nodes`,
-    },
-  ];
-  const card = cards[index % cards.length]!;
+export type DeckTab = "ledger" | InsightFocus;
+
+const DECK_TABS: { id: DeckTab; name: string }[] = [
+  { id: "ledger", name: "ledger" },
+  { id: "ranking", name: "most ordered" },
+  { id: "bill", name: "one bill" },
+];
+
+/**
+ * Compact screens: the figures open beside the graph from the start, one tab at a time, above
+ * the toolbar. Hiding the deck hands the screen back to the graph.
+ */
+export function InsightDeck({
+  insights,
+  tab,
+  onTab,
+  onHide,
+}: {
+  insights: Insights;
+  tab: DeckTab;
+  onTab: (tab: DeckTab) => void;
+  onHide: () => void;
+}) {
+  const tabs = DECK_TABS.filter((item) => (item.id === "ranking" ? insights.ranking.length > 0 : item.id === "bill" ? Boolean(insights.bill) : true));
   return (
-    <button type="button" className="insight-strip pointer-events-auto" onClick={onNext} aria-label={`${card.label}: ${card.value}, ${card.detail}. Show the next figure`}>
+    <section className="sheet insight-deck pointer-events-auto" aria-label="Money insights">
+      <div className="insight-deck-head" role="tablist" aria-label="Money insights">
+        {tabs.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            role="tab"
+            aria-selected={tab === item.id}
+            className="insight-deck-tab tag"
+            onClick={() => onTab(item.id)}
+          >
+            {item.name}
+          </button>
+        ))}
+        <button type="button" className="insight-deck-hide tag" onClick={onHide}>
+          hide
+        </button>
+      </div>
+      <div className="sheet-body no-scrollbar" role="tabpanel">
+        {tab === "ledger" ? (
+          <LedgerPanel insights={insights} />
+        ) : tab === "ranking" ? (
+          <Ranking insights={insights} lit />
+        ) : insights.bill ? (
+          <Bill bill={insights.bill} version={insights.algorithm_version} lit />
+        ) : null}
+      </div>
+    </section>
+  );
+}
+
+/** A hidden deck leaves one line under the wordmark; a tap opens the deck again. */
+export function InsightStrip({ insights, onOpen }: { insights: Insights; onOpen: () => void }) {
+  const detail = `${formatCount(insights.exact_checks)} exact · ${formatCount(insights.conflicting_checks)} conflicts kept`;
+  return (
+    <button type="button" className="insight-strip pointer-events-auto" onClick={onOpen} aria-label={`Bill checks: ${formatCount(insights.checks)}, ${detail}. Show the money insights`}>
       <span className="insight-strip-text">
-        <span className="tag">{card.label}</span>
+        <span className="tag">bill checks</span>
         <span className="insight-strip-line">
-          <span className="serif insight-strip-value">{card.value}</span>
-          <span className="insight-detail">{card.detail}</span>
+          <span className="serif insight-strip-value">{formatCount(insights.checks)}</span>
+          <span className="insight-detail">{detail}</span>
         </span>
       </span>
-      <span className="insight-dots" aria-hidden="true">
-        {cards.map((item, at) => (
-          <i key={item.label} data-on={at === index % cards.length || undefined} />
-        ))}
-      </span>
+      <span className="tag">show</span>
     </button>
   );
 }
