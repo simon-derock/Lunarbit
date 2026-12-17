@@ -890,7 +890,7 @@ def _check_canvas_resolution(browser: Any, url: str) -> None:
 
 
 def _check_insights(browser: Any, url: str) -> None:
-    """The money insights sit beside the graph on desktop, and a phone opens them from a chip."""
+    """The money insights sit beside the graph on desktop and in a deck above a phone's toolbar."""
     page = browser.new_page(viewport={"width": 1440, "height": 900})
     try:
         page.goto(url, wait_until="domcontentloaded")
@@ -916,14 +916,26 @@ def _check_insights(browser: Any, url: str) -> None:
         page = context.new_page()
         page.goto(url, wait_until="domcontentloaded")
         _wait_for_graph(page)
-        page.locator(".insight-strip").wait_for(state="visible", timeout=15_000)
-        page.get_by_role("button", name="most ordered?", exact=True).tap()
-        sheet = page.locator('[data-sheet="findings"]')
-        sheet.wait_for(state="visible", timeout=2_000)
+        # the deck is open from the start, above the toolbar, and its tabs switch the figures
+        deck = page.locator("section.insight-deck")
+        deck.wait_for(state="visible", timeout=15_000)
         _assert(
-            sheet.get_by_label("Most ordered restaurants", exact=True).count() == 1,
-            "phone: the chip did not open the most-ordered answer",
+            deck.get_by_label("From receipts to a ledger", exact=True).count() == 1,
+            "phone: the deck does not open on the ledger",
         )
+        deck.get_by_role("tab", name="most ordered", exact=True).tap()
+        deck.get_by_label("Most ordered restaurants", exact=True).wait_for(
+            state="visible", timeout=2_000
+        )
+        deck.get_by_role("tab", name="one bill", exact=True).tap()
+        deck.get_by_label("One bill, reconciled", exact=True).wait_for(
+            state="visible", timeout=2_000
+        )
+        # hidden, it leaves one line under the wordmark that brings it back
+        deck.get_by_role("button", name="hide", exact=True).tap()
+        deck.wait_for(state="hidden", timeout=2_000)
+        page.locator(".insight-strip").tap()
+        deck.wait_for(state="visible", timeout=2_000)
     finally:
         context.close()
 
