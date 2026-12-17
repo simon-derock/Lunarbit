@@ -203,3 +203,12 @@ def test_the_contract_round_trips() -> None:
     insights = build_public_insights(Reader())
 
     assert PublicInsights.model_validate_json(insights.model_dump_json()) == insights
+
+
+def test_a_row_the_contract_refuses_is_reported_as_unavailable() -> None:
+    reader = Reader(
+        ranking=({"canonical_id": "identity:long", "name": "x" * 500, "orders": 3},),
+    )
+
+    with pytest.raises(InsightsUnavailable, match="contract"):
+        build_public_insights(reader)
