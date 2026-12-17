@@ -178,6 +178,36 @@ export async function fetchPublicSnapshot(signal?: AbortSignal): Promise<PublicS
   return (await response.json()) as PublicSnapshotPayload;
 }
 
+/** Money insights computed by code from the graph (src/lunarbit/public_insights.py). */
+export interface PublicInsightsPayload {
+  disclosure: string;
+  pipeline: { label: string; count: number }[];
+  orders: { platform: string; order_type: string; orders: number }[];
+  total_orders: number;
+  restaurants: number;
+  outlets: number;
+  ranked_orders: number;
+  checks: number;
+  exact_checks: number;
+  conflicting_checks: number;
+  algorithm_version: string;
+  ranking: { public_id: string; name: string; orders: number; sources: number }[];
+  bill: {
+    public_id: string;
+    merchant: string;
+    platform: string;
+    currency: string;
+    checks: { formula: string; calculated: string; stated: string; gap: string; status: string }[];
+  } | null;
+}
+
+export async function fetchPublicInsights(signal?: AbortSignal): Promise<PublicInsightsPayload> {
+  const url = staticData() ? "/data/insights.json" : publicApiUrl("/insights");
+  const response = await fetchWithRetry(url, { signal });
+  if (!response.ok) throw new Error(`insights request failed: ${response.status}`);
+  return (await response.json()) as PublicInsightsPayload;
+}
+
 export interface PublicShowcaseAnswerPayload {
   status: "verified" | "abstained";
   answer: {
