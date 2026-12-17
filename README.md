@@ -181,6 +181,7 @@ The browser-facing graph console lives in [`frontend/`](frontend/) (React 19, Vi
 
 - the live projection is a bounded slice of real orders, canonical merchants, items, money components, reconciliations, evidence structures, and anonymized delivery mentions under hashed public aliases—never canonical IDs or source text;
 - selecting a merchant loads its full reviewed neighborhood through `/v1/public/merchant/{public_id}/neighborhood`, with Swiggy and Zomato listings collapsed into one canonical restaurant;
+- money insights beside the graph show how the receipts became a ledger, the most-ordered restaurants and one reconciled bill with its conflicts kept; every figure is read from the graph by fixed queries (`/v1/public/insights`, or `insights.json` in the static site), and the nodes an insight is about are ringed in the graph;
 - Ask Lunarbit streams governed answers with citations, verification state, graph-focus IDs, session history, and human review for ambiguous scopes; the bearer token stays in the server-side proxy;
 - unreviewed or unsupported requests abstain visibly, and an unavailable projection renders an explicit empty state rather than synthetic data;
 - private embeddings, source text, personal identifiers, credentials, and raw invoices stay server-side.

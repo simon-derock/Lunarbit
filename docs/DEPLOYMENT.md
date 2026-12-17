@@ -8,7 +8,8 @@ the repository.
 
 The public site is a static export of the graph on Netlify: no API runs, and no database
 credential or other secret reaches the host. The overview, every overview merchant's
-neighbourhood and the reviewed Ask answers are exported from the graph for each deploy;
+neighbourhood, the money insights and the reviewed Ask answers are exported from the graph for
+each deploy;
 the browser matches a visitor's question to a reviewed answer itself, so the question never
 leaves the browser, and anything else abstains. The private chat is not part of it.
 
@@ -34,7 +35,16 @@ leaves the browser, and anything else abstains. The private chat is not part of 
    `VITE_LUNARBIT_STATIC_DATA=enabled`, checks that the build carries the data and the
    `_headers` policy (kept identical to `vercel.json` by `frontend/netlify.test.ts`) and no
    source maps, deploys it to production, then runs the site exposure audit and the browser
-   check with `--require-live-graph` against the live URL. Rerun it whenever the graph changes.
+   check with `--require-live-graph --require-insights` against the live URL. Rerun it whenever
+   the graph changes.
+
+   The money insights (`src/lunarbit/public_insights.py`) are counts and amounts read from the
+   graph with fixed read-only queries: the pipeline from emails to graph nodes, orders per
+   platform, restaurants and the outlets resolved into them, the reconciliation checks, the five
+   most-ordered restaurants and one reconciled bill. They publish restaurant names and that
+   bill's amounts, as PLAN §20.3 allows; no order number, date, person or address. The bill is
+   picked by a fixed rule (the most checks among bills holding both an exact and a conflicting
+   check, then the busiest restaurant), and its conflicting checks are shown as recorded.
 4. **Domain.** In the site's domain settings, add the custom domain. When the parent domain's
    DNS is on Netlify DNS, Netlify creates the record and issues the HTTPS certificate itself;
    otherwise create the CNAME it shows at the DNS host. Turn on **Force HTTPS** (or
