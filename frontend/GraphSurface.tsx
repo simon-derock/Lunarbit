@@ -53,6 +53,8 @@ interface Props {
   palette: Palette;
   viz: VizProfile;
   selectedId: string | null;
+  // Nodes an open insight is about: ringed, and always named, without dimming the rest.
+  litIds?: readonly string[];
   onSelect: (node: GraphNode | null) => void;
   onLinkSelect: (edge: GraphEdge | null) => void;
   // Screen pixels the console chrome covers on each side; the graph frames itself in the space left.
@@ -91,7 +93,7 @@ function hash(id: string) {
   return (h >>> 0) / 4294967296;
 }
 
-export function GraphSurface({ nodes, edges, palette, viz, selectedId, onSelect, onLinkSelect, clear }: Props) {
+export function GraphSurface({ nodes, edges, palette, viz, selectedId, litIds, onSelect, onLinkSelect, clear }: Props) {
   const { ref, size } = useSize();
   const fgRef = useRef<any>(null);
   const [hovered, setHovered] = useState<string | null>(null);
@@ -177,6 +179,8 @@ export function GraphSurface({ nodes, edges, palette, viz, selectedId, onSelect,
   // Asked for reduced motion, the graph holds still: no flowing particles, no camera glides.
   const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
   const focus = (canHover ? hovered : null) ?? selectedId;
+  const litKey = litIds?.join(" ") ?? "";
+  const lit = useMemo(() => new Set(litKey ? litKey.split(" ") : []), [litKey]);
   const near = useMemo(() => {
     if (!focus) return null;
     const set = new Set<string>([focus]);
@@ -778,6 +782,18 @@ export function GraphSurface({ nodes, edges, palette, viz, selectedId, onSelect,
 
     ctx.shadowBlur = 0;
 
+    if (lit.has(n.id)) {
+      ctx.globalAlpha = (dim ? 0.4 : 0.95) * intro;
+      ctx.strokeStyle = palette.ink;
+      ctx.lineWidth = hair * 1.4;
+      ctx.setLineDash([r * 0.7, r * 0.5]);
+      ctx.beginPath();
+      ctx.arc(n.x, n.y, r * 2.2, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.globalAlpha = (dim ? 0.12 : 1) * (0.2 + intro * 0.8);
+    }
+
     if (active) {
       ctx.strokeStyle = palette.ink;
       ctx.lineWidth = hair;
@@ -796,7 +812,7 @@ export function GraphSurface({ nodes, edges, palette, viz, selectedId, onSelect,
     // corridor and reserving screen-space cells before painting a label.
     const phone = size.w > 0 && size.w < 600;
     const degree = labelNeighborsRef.current.get(n.id)?.length ?? 0;
-    const highSignal = active || n.id === hovered || degree > 0 || n.source_count >= 2 || n.weight >= 6;
+    const highSignal = active || lit.has(n.id) || n.id === hovered || degree > 0 || n.source_count >= 2 || n.weight >= 6;
     // The public projection may omit enrichment counters such as source_count
     // and weight. Use real topology as the mobile signal so connected food,
     // order, merchant, and evidence nodes retain their names instead of
