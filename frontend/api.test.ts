@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  fetchPublicInsights,
   fetchPublicMerchantNeighborhood,
   fetchPublicSnapshot,
   fetchShowcaseAnswer,
@@ -368,6 +369,20 @@ describe("static data build", () => {
         expect(init?.method ?? "GET").toBe("GET");
         expect(init?.body).toBeUndefined();
       }
+    } finally {
+      fetchMock.mockRestore();
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("reads the money insights as a file in a static build and from the API otherwise", async () => {
+    const fetchMock = served({});
+    try {
+      vi.stubEnv("VITE_LUNARBIT_STATIC_DATA", "enabled");
+      await fetchPublicInsights();
+      vi.unstubAllEnvs();
+      await fetchPublicInsights();
+      expect(fetchMock.mock.calls.map(([url]) => String(url))).toEqual(["/data/insights.json", "/api/public/insights"]);
     } finally {
       fetchMock.mockRestore();
       vi.unstubAllEnvs();
