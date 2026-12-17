@@ -16,6 +16,7 @@ import uvicorn
 from dotenv import load_dotenv
 
 from lunarbit.api import create_app, parse_public_origins
+from lunarbit.public_insights import GraphInsightsSource, Neo4jInsightReader
 from lunarbit.public_projection import (
     MerchantNeighborhoodSource,
     NavigationSnapshotSource,
@@ -46,6 +47,7 @@ def main() -> int:
     try:
         source = None
         merchant_neighborhood = None
+        insights = None
         if uri:
             reader = Neo4jAggregateReader.connect(
                 uri,
@@ -55,9 +57,11 @@ def main() -> int:
             )
             source = NavigationSnapshotSource(reader)
             merchant_neighborhood = MerchantNeighborhoodSource(reader)
+            insights = GraphInsightsSource(Neo4jInsightReader(reader.driver, database=database))
         app = create_app(
             public_snapshot_source=source,
             public_merchant_neighborhood_source=merchant_neighborhood,
+            public_insights_source=insights,
             allowed_origins=allowed_origins,
             include_private_routes=False,
             # shared with the site's proxy, which names each visitor for the rate limits

@@ -20,6 +20,7 @@ from lunarbit.deployment_config import DeploymentConfig, validate_deployment_env
 from lunarbit.hybrid import HybridRetriever, Neo4jHybridGraph
 from lunarbit.langgraph_workflow import GraphRAGWorkflow
 from lunarbit.neo4j_driver import open_service_driver
+from lunarbit.public_insights import GraphInsightsSource, Neo4jInsightReader
 from lunarbit.public_projection import (
     MerchantNeighborhoodSource,
     NavigationSnapshotSource,
@@ -139,6 +140,9 @@ def main() -> int:
                 relationship_limit=600,
             ),
             public_merchant_neighborhood_source=MerchantNeighborhoodSource(public_reader),
+            public_insights_source=GraphInsightsSource(
+                Neo4jInsightReader(driver, database=database)
+            ),
             private_backend=retrieval_backend,
             private_answer_backend=answer_backend,
             private_workflow=workflow,

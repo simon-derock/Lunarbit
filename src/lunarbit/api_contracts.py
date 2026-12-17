@@ -6,6 +6,7 @@ from pydantic import Field
 
 from lunarbit.models import ContractModel
 from lunarbit.public import PublicSnapshot
+from lunarbit.public_insights import PublicInsights
 from lunarbit.runtime import GroundedContext, QuerySlots, RuntimeRequest
 
 API_VERSION = "1.0.0"
@@ -148,6 +149,12 @@ class PublicMerchantNeighborhoodSource(Protocol):
     """Produce one canonical merchant's browser-safe graph neighborhood."""
 
     def snapshot(self, public_id: str) -> PublicSnapshot: ...
+
+
+class PublicInsightsSource(Protocol):
+    """Produce the money insights computed from the graph."""
+
+    def insights(self) -> PublicInsights: ...
 
 
 class PublicQueryPlan(ContractModel):

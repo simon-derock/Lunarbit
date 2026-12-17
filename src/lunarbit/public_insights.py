@@ -237,7 +237,7 @@ def build_public_insights(reader: InsightReader) -> PublicInsights:
         raise InsightsUnavailable("ranked orders exceed all orders")
     insights = PublicInsights(
         disclosure=(
-            "Computed by code from the graph with exact decimals when the site was built. "
+            "Computed by code from the graph, with exact decimals and no model arithmetic. "
             "Restaurant names and one bill's amounts are shown; order numbers, dates, people "
             "and addresses are not."
         ),
@@ -258,6 +258,16 @@ def build_public_insights(reader: InsightReader) -> PublicInsights:
     )
     assert_public_payload(insights.model_dump(mode="json"))
     return insights
+
+
+class GraphInsightsSource:
+    """The insights a reader's graph holds, built afresh on each call."""
+
+    def __init__(self, reader: InsightReader) -> None:
+        self._reader = reader
+
+    def insights(self) -> PublicInsights:
+        return build_public_insights(self._reader)
 
 
 # An order reaches its restaurant directly or through its resolved platform outlet; the same rule

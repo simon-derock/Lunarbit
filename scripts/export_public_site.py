@@ -30,7 +30,7 @@ from pydantic import BaseModel
 
 from lunarbit.api import _DEMO_ANSWERS, public_showcase_file
 from lunarbit.public import PublicNodeLabel, PublicSnapshot, assert_public_payload
-from lunarbit.public_insights import Neo4jInsightReader, PublicInsights, build_public_insights
+from lunarbit.public_insights import GraphInsightsSource, Neo4jInsightReader, PublicInsights
 from lunarbit.public_projection import (
     MerchantNeighborhoodSource,
     NavigationSnapshotSource,
@@ -56,14 +56,6 @@ class NeighborhoodSource(Protocol):
 
 class InsightsSource(Protocol):
     def insights(self) -> PublicInsights: ...
-
-
-@dataclass(frozen=True)
-class GraphInsights:
-    reader: Neo4jInsightReader
-
-    def insights(self) -> PublicInsights:
-        return build_public_insights(self.reader)
 
 
 @dataclass(frozen=True)
@@ -154,7 +146,7 @@ def main() -> int:
             NavigationSnapshotSource(reader),
             MerchantNeighborhoodSource(reader),
             # the same driver, through the insights' own fixed queries
-            GraphInsights(Neo4jInsightReader(reader.driver, database=database)),
+            GraphInsightsSource(Neo4jInsightReader(reader.driver, database=database)),
         )
     finally:
         reader.close()

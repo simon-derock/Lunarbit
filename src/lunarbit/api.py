@@ -34,6 +34,7 @@ from lunarbit.api_contracts import (
     PrivateWorkflowBackend,
     PublicDemoAnswer,
     PublicEvidenceCard,
+    PublicInsightsSource,
     PublicMerchantNeighborhoodSource,
     PublicQueryPlan,
     PublicShowcaseAnswer,
@@ -71,6 +72,7 @@ from lunarbit.public import (
     assert_public_payload,
     build_demo_snapshot,
 )
+from lunarbit.public_insights import InsightsUnavailable, PublicInsights
 from lunarbit.public_projection import MerchantNeighborhoodUnavailable, PublicProjectionUnavailable
 from lunarbit.runtime import QuerySlots, RuntimeRequest
 
@@ -257,6 +259,7 @@ def create_app(
     snapshot: PublicSnapshot | None = None,
     public_snapshot_source: PublicSnapshotSource | None = None,
     public_merchant_neighborhood_source: PublicMerchantNeighborhoodSource | None = None,
+    public_insights_source: PublicInsightsSource | None = None,
     allowed_origins: Sequence[str] = DEFAULT_PUBLIC_ORIGINS,
     private_backend: PrivateRetrievalBackend | None = None,
     private_answer_backend: PrivateAnswerBackend | None = None,
@@ -293,6 +296,9 @@ def create_app(
     traces = trace_sink or InMemoryTraceSink()
     projection_cache: tuple[float, PublicSnapshot] | None = None
     projection_cache_ttl = 30.0
+    # the insights read the whole graph and change only when it does
+    insights_cache: tuple[float, PublicInsights] | None = None
+    insights_cache_ttl = 300.0
 
     @app.middleware("http")
     async def security_headers(
@@ -552,6 +558,27 @@ def create_app(
             ) from error
         assert_public_payload(projected.model_dump(mode="json"))
         return projected
+
+    @app.get("/v1/public/insights", response_model=PublicInsights)
+    def public_insights(request: Request) -> PublicInsights:
+        """Return the money insights computed by code from the graph."""
+        nonlocal insights_cache
+        enforce_rate_limit(request, public_limiter)
+        if public_insights_source is None:
+            raise HTTPException(status_code=503, detail="insights are not configured")
+        if insights_cache is not None and monotonic() - insights_cache[0] < insights_cache_ttl:
+            return insights_cache[1]
+        try:
+            computed = public_insights_source.insights()
+        except InsightsUnavailable as error:
+            raise HTTPException(status_code=503, detail="insights are unavailable") from error
+        except (DriverError, Neo4jError, ServiceUnavailable, SessionExpired) as error:
+            raise HTTPException(
+                status_code=503, detail="insights are temporarily unavailable"
+            ) from error
+        assert_public_payload(computed.model_dump(mode="json"))
+        insights_cache = (monotonic(), computed)
+        return computed
 
     @app.post("/v1/query/plan", response_model=PublicQueryPlan)
     def query_plan(request: QueryPlanRequest, http_request: Request) -> PublicQueryPlan:
