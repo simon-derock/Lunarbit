@@ -35,6 +35,7 @@ def test_it_exports_builds_deploys_and_then_checks_the_live_site_in_that_order()
     assert re.search(r"netlify-cli@\d+\.\d+\.\d+ deploy", deploy)
     assert all(flag in deploy for flag in ("--prod", "--no-build", "--dir frontend/dist"))
     assert "--require-live-graph" in text[steps[5] :]
+    assert "--require-insights" in text[steps[5] :]
 
 
 def test_it_refuses_a_site_url_that_is_not_https_before_doing_anything() -> None:
