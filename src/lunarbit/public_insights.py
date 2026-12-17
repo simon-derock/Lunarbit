@@ -15,7 +15,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Literal, Protocol, Self
 
 from neo4j import READ_ACCESS, Driver
-from pydantic import Field, model_validator
+from pydantic import Field, ValidationError, model_validator
 
 from lunarbit.models import ContractModel
 from lunarbit.public import assert_public_payload
@@ -196,6 +196,13 @@ def _bill(row: Mapping[str, object] | None) -> ReconciledBill | None:
 
 def build_public_insights(reader: InsightReader) -> PublicInsights:
     """Read the graph's figures and refuse to publish ones that do not add up."""
+    try:
+        return _build(reader)
+    except ValidationError as error:
+        raise InsightsUnavailable("a graph row does not meet the insights contract") from error
+
+
+def _build(reader: InsightReader) -> PublicInsights:
     pipeline = reader.pipeline_counts()
     stages = (
         ("emails", "messages"),
