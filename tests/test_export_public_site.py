@@ -13,6 +13,7 @@ from lunarbit.public import (
     PublicSnapshot,
     build_demo_snapshot,
 )
+from lunarbit.public_insights import PipelineStage, PlatformOrders, PublicInsights
 from scripts.export_public_site import PublicSiteExportError, export_public_site
 
 SAMPLE_QUESTIONS = build_demo_snapshot(metrics=()).sample_questions
@@ -76,15 +77,40 @@ OVERVIEW = _snapshot(
 )
 
 
+INSIGHTS = PublicInsights(
+    disclosure="Test insights.",
+    pipeline=(PipelineStage(label="emails", count=3),),
+    orders=(PlatformOrders(platform="swiggy", order_type="food", orders=2),),
+    total_orders=2,
+    restaurants=1,
+    outlets=2,
+    ranked_orders=2,
+    checks=1,
+    exact_checks=1,
+    conflicting_checks=0,
+    algorithm_version="financial-truth-v1.0.0",
+    ranking=(),
+)
+
+
+class Insights:
+    def __init__(self, insights: PublicInsights = INSIGHTS) -> None:
+        self._insights = insights
+
+    def insights(self) -> PublicInsights:
+        return self._insights
+
+
 def _files(root: Path) -> list[str]:
     return sorted(str(path.relative_to(root)) for path in root.rglob("*") if path.is_file())
 
 
 def test_it_writes_the_overview_every_merchant_and_the_reviewed_answers(tmp_path: Path) -> None:
     out = tmp_path / "data"
-    export_public_site(out, Overview(OVERVIEW), Neighborhoods())
+    export_public_site(out, Overview(OVERVIEW), Neighborhoods(), Insights())
 
     assert _files(out) == [
+        "insights.json",
         "merchant/bbbbbbbbbbbb.json",
         "merchant/cccccccccccc.json",
         "showcase/abstained.json",
@@ -93,6 +119,7 @@ def test_it_writes_the_overview_every_merchant_and_the_reviewed_answers(tmp_path
         "snapshot.json",
     ]
     assert json.loads((out / "snapshot.json").read_text()) == OVERVIEW.model_dump(mode="json")
+    assert json.loads((out / "insights.json").read_text()) == INSIGHTS.model_dump(mode="json")
     merchant = json.loads((out / "merchant/cccccccccccc.json").read_text())
     assert merchant["mode"] == "neo4j_merchant_neighborhood"
     for key in ("fee-offset", "price-history"):
@@ -106,9 +133,12 @@ def test_it_writes_the_overview_every_merchant_and_the_reviewed_answers(tmp_path
 
 def test_it_replaces_a_previous_export_without_leaving_stale_merchants(tmp_path: Path) -> None:
     out = tmp_path / "data"
-    export_public_site(out, Overview(OVERVIEW), Neighborhoods())
+    export_public_site(out, Overview(OVERVIEW), Neighborhoods(), Insights())
     export_public_site(
-        out, Overview(_snapshot(("pub:node:dddddddddddd", "Hotel New Thevar"))), Neighborhoods()
+        out,
+        Overview(_snapshot(("pub:node:dddddddddddd", "Hotel New Thevar"))),
+        Neighborhoods(),
+        Insights(),
     )
 
     assert [name for name in _files(out) if name.startswith("merchant/")] == [
@@ -123,18 +153,18 @@ def test_it_refuses_to_replace_a_folder_it_did_not_write(tmp_path: Path) -> None
     (out / "notes.txt").write_text("mine")
 
     with pytest.raises(PublicSiteExportError, match="not a previous export"):
-        export_public_site(out, Overview(OVERVIEW), Neighborhoods())
+        export_public_site(out, Overview(OVERVIEW), Neighborhoods(), Insights())
     assert (out / "notes.txt").read_text() == "mine"
 
 
 def test_a_payload_that_fails_the_publish_check_keeps_the_previous_export(tmp_path: Path) -> None:
     out = tmp_path / "data"
-    export_public_site(out, Overview(OVERVIEW), Neighborhoods())
+    export_public_site(out, Overview(OVERVIEW), Neighborhoods(), Insights())
     before = {name: (out / name).read_bytes() for name in _files(out)}
     leaky = Neighborhoods({"pub:node:cccccccccccc": "owner@example.com"})
 
     with pytest.raises(ValueError):
-        export_public_site(out, Overview(OVERVIEW), leaky)
+        export_public_site(out, Overview(OVERVIEW), leaky, Insights())
     assert {name: (out / name).read_bytes() for name in _files(out)} == before
     assert [path.name for path in tmp_path.iterdir()] == ["data"]
 
@@ -144,5 +174,5 @@ def test_it_refuses_a_merchant_alias_that_is_not_a_public_node_id(tmp_path: Path
     overview = _snapshot(("pub:node:bbbbbbbbbbbb", "Ember Kitchen"), ("pub:merchant-x", "Other"))
 
     with pytest.raises(PublicSiteExportError, match="alias"):
-        export_public_site(out, Overview(overview), Neighborhoods())
+        export_public_site(out, Overview(overview), Neighborhoods(), Insights())
     assert not out.exists()
