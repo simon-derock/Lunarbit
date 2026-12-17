@@ -18,7 +18,6 @@ from neo4j import READ_ACCESS, Driver
 from pydantic import Field, model_validator
 
 from lunarbit.models import ContractModel
-from lunarbit.neo4j_driver import open_service_driver
 from lunarbit.public import assert_public_payload
 from lunarbit.public_projection import _public_alias
 
@@ -342,18 +341,14 @@ _EXAMPLE_BILL_CYPHER = (
 
 
 class Neo4jInsightReader:
-    """Fixed read-only queries for the figures; it returns graph ids only for aliasing."""
+    """Fixed read-only queries for the figures; it returns graph ids only for aliasing.
+
+    It borrows a driver (``Neo4jAggregateReader.driver``) and leaves closing it to the owner.
+    """
 
     def __init__(self, driver: Driver, *, database: str = "neo4j") -> None:
         self._driver = driver
         self._database = database
-
-    @classmethod
-    def connect(cls, uri: str, *, database: str = "neo4j", username: str, password: str) -> Self:
-        return cls(open_service_driver(uri, (username, password)), database=database)
-
-    def close(self) -> None:
-        self._driver.close()
 
     def _rows(self, cypher: str, **parameters: object) -> tuple[Mapping[str, object], ...]:
         with self._driver.session(

@@ -409,6 +409,11 @@ class Neo4jAggregateReader:
                 )
             )
 
+    @property
+    def driver(self) -> Driver:
+        """The open driver, for other fixed read-only readers to share."""
+        return self._driver
+
     def close(self) -> None:
         self._driver.close()
 

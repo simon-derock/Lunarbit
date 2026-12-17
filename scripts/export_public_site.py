@@ -3,6 +3,7 @@
 Reads the graph once, through the same read-only projection the public API serves, and writes:
 
     snapshot.json              the overview
+    insights.json              the money insights computed from the graph
     merchant/<alias>.json      each overview merchant's neighbourhood
     showcase/<key>.json        each reviewed Ask answer, and showcase/abstained.json
 
@@ -29,6 +30,7 @@ from pydantic import BaseModel
 
 from lunarbit.api import _DEMO_ANSWERS, public_showcase_file
 from lunarbit.public import PublicNodeLabel, PublicSnapshot, assert_public_payload
+from lunarbit.public_insights import Neo4jInsightReader, PublicInsights, build_public_insights
 from lunarbit.public_projection import (
     MerchantNeighborhoodSource,
     NavigationSnapshotSource,
@@ -37,7 +39,7 @@ from lunarbit.public_projection import (
 
 _ALIAS = re.compile(r"^pub:node:(?P<suffix>[a-j]{12})$")
 # everything a previous export may hold at its top level
-_EXPORT_ENTRIES = frozenset({"snapshot.json", "merchant", "showcase"})
+_EXPORT_ENTRIES = frozenset({"snapshot.json", "insights.json", "merchant", "showcase"})
 
 
 class PublicSiteExportError(RuntimeError):
@@ -50,6 +52,18 @@ class OverviewSource(Protocol):
 
 class NeighborhoodSource(Protocol):
     def snapshot(self, public_id: str) -> PublicSnapshot: ...
+
+
+class InsightsSource(Protocol):
+    def insights(self) -> PublicInsights: ...
+
+
+@dataclass(frozen=True)
+class GraphInsights:
+    reader: Neo4jInsightReader
+
+    def insights(self) -> PublicInsights:
+        return build_public_insights(self.reader)
 
 
 @dataclass(frozen=True)
@@ -78,11 +92,15 @@ def _check_replaceable(out: Path) -> None:
 
 
 def export_public_site(
-    out: Path, overview: OverviewSource, neighborhoods: NeighborhoodSource
+    out: Path,
+    overview: OverviewSource,
+    neighborhoods: NeighborhoodSource,
+    insights: InsightsSource,
 ) -> ExportSummary:
     """Write the public site's data under ``out``, replacing only a previous export."""
     _check_replaceable(out)
     snapshot = overview.snapshot()
+    figures = insights.insights()
     merchants: list[tuple[str, str]] = []
     for node in snapshot.nodes:
         if node.label is not PublicNodeLabel.MERCHANT:
@@ -96,6 +114,7 @@ def export_public_site(
     staging = Path(tempfile.mkdtemp(prefix=f".{out.name}-", dir=out.parent))
     try:
         _write(staging / "snapshot.json", snapshot)
+        _write(staging / "insights.json", figures)
         for public_id, suffix in merchants:
             _write(staging / "merchant" / f"{suffix}.json", neighborhoods.snapshot(public_id))
         keys: list[str | None] = [*sorted(_DEMO_ANSWERS), None]
@@ -122,20 +141,25 @@ def main() -> int:
         "--out", type=Path, required=True, help="folder to write, e.g. frontend/public/data"
     )
     args = parser.parse_args()
+    database = os.environ.get("NEO4J_DATABASE", "neo4j")
     reader = Neo4jAggregateReader.connect(
         os.environ["NEO4J_URI"],
-        database=os.environ.get("NEO4J_DATABASE", "neo4j"),
+        database=database,
         username=os.environ.get("NEO4J_USERNAME") or None,
         password=os.environ.get("NEO4J_PASSWORD") or None,
     )
     try:
         summary = export_public_site(
-            args.out, NavigationSnapshotSource(reader), MerchantNeighborhoodSource(reader)
+            args.out,
+            NavigationSnapshotSource(reader),
+            MerchantNeighborhoodSource(reader),
+            # the same driver, through the insights' own fixed queries
+            GraphInsights(Neo4jInsightReader(reader.driver, database=database)),
         )
     finally:
         reader.close()
     print(
-        f"exported {summary.nodes} nodes, {summary.edges} edges, "
+        f"exported {summary.nodes} nodes, {summary.edges} edges, the insights, "
         f"{summary.merchants} merchant neighbourhoods and {summary.showcase_files} showcase files"
     )
     return 0
