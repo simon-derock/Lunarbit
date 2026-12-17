@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { GraphSurface } from "./GraphSurface";
 import { chromeClearance, panelsBeside, splitDock, type Box, type Clearance } from "./camera";
-import { fetchPublicMerchantNeighborhood, fetchPublicSnapshot, fetchSessionHistory, fetchShowcaseAnswer, mapPublicSnapshot, resumeReviewedChat, streamPrivateChat, type ChatStreamResult, type PublicShowcaseAnswerPayload, type SessionHistory } from "./api";
+import { fetchPublicInsights, fetchPublicMerchantNeighborhood, fetchPublicSnapshot, fetchSessionHistory, fetchShowcaseAnswer, mapPublicSnapshot, resumeReviewedChat, streamPrivateChat, type ChatStreamResult, type PublicInsightsPayload, type PublicShowcaseAnswerPayload, type SessionHistory } from "./api";
 import {
   GRAPH_PROFILES,
   SORTS,
@@ -13,6 +13,8 @@ import {
   type Snapshot,
 } from "./graph";
 import { Icon } from "./icons";
+import { AnswerPanel, InsightStrip, LedgerPanel } from "./Insights";
+import { litNodeIds, type InsightFocus } from "./insights";
 import { Wordmark } from "./Wordmark";
 import { useMediaQuery, useViewportState } from "./viewport";
 
@@ -172,6 +174,10 @@ export function Console() {
   const [streamCitations, setStreamCitations] = useState<ChatStreamResult["answer"]["citations"]>([]);
   const [sessionHistory, setSessionHistory] = useState<SessionHistory | null>(null);
   const [graphFocusIds, setGraphFocusIds] = useState<string[]>([]);
+  // money insights computed from the graph; without them the console keeps its plain plates
+  const [insights, setInsights] = useState<PublicInsightsPayload | null>(null);
+  const [insightFocus, setInsightFocus] = useState<InsightFocus | null>(null);
+  const [stripIndex, setStripIndex] = useState(0);
   const chatAbort = useRef<AbortController | null>(null);
   const merchantAbort = useRef<AbortController | null>(null);
   // Chrome over the canvas: the graph frames itself in the stage these leave free.
@@ -318,7 +324,7 @@ export function Console() {
     }
     return () => watch.disconnect();
     // conditional overlays mount with these; the observer follows size changes in between
-  }, [compact, selected, selectedEdge, tool, plates, merchantSnapshot, merchantLoading, merchantError, apiState, chatResult, showcase]);
+  }, [compact, selected, selectedEdge, tool, plates, merchantSnapshot, merchantLoading, merchantError, apiState, chatResult, showcase, insights]);
 
   const theme = THEMES.find((t) => t.id === themeId)!;
   const profile = GRAPH_PROFILES.find((p) => p.id === profileId)!;
@@ -366,7 +372,19 @@ export function Console() {
     };
   }, [attempt]);
 
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchPublicInsights(controller.signal)
+      .then(setInsights)
+      .catch(() => {
+        // optional: the plain metrics and findings stay in their place
+      });
+    return () => controller.abort();
+  }, [attempt]);
+
   const snapshot = merchantSnapshot ?? liveSnapshot ?? EMPTY_SNAPSHOT;
+  // the insights sit beside a graph on screen, never on an empty stage
+  const shownInsights = liveSnapshot ? insights : null;
 
   const activeLayers = profile.layers.filter((l) => !mutedLayers.includes(l));
   const activeRels = profile.relationships.filter((r) => !mutedRels.includes(r));
@@ -640,6 +658,7 @@ export function Console() {
       return;
     }
     const showing = compact ? sheet === id : tool === id;
+    if (compact && id === "findings" && !showing) setInsightFocus((current) => current ?? "ranking");
     if (compact) {
       setSelected(null);
       setSelectedEdge(null);
@@ -666,8 +685,16 @@ export function Console() {
     };
   }, [tool, wide, compact, selected, selectedEdge]);
 
-  const findingsBody = findingItems.length ? <ul>{findingItems}</ul> : <p className="sheet-note">Findings appear when the live graph loads.</p>;
-  const metricsBody = (
+  const findingsBody = shownInsights ? (
+    <AnswerPanel insights={shownInsights} focus={insightFocus} leadWithFocus />
+  ) : findingItems.length ? (
+    <ul>{findingItems}</ul>
+  ) : (
+    <p className="sheet-note">Findings appear when the live graph loads.</p>
+  );
+  const metricsBody = shownInsights ? (
+    <LedgerPanel insights={shownInsights} />
+  ) : (
     <>
       {snapshot.metrics.length ? (
         <dl className="metric-grid">
@@ -702,12 +729,30 @@ export function Console() {
     style: { title: `style · ${viz.name}`, body: toolBody("style") },
     theme: { title: `theme · ${theme.name}`, body: toolBody("theme") },
     filters: { title: "filter · sort", body: filterFields },
-    findings: { title: "findings · citation gated", body: findingsBody },
-    metrics: { title: "metrics", body: metricsBody },
+    findings: { title: shownInsights ? "findings · from the graph" : "findings · citation gated", body: findingsBody },
+    metrics: { title: shownInsights ? "metrics · receipts to ledger" : "metrics", body: metricsBody },
     node: { title: `node · ${selected?.type ?? ""}`, body: nodeDetails },
     edge: { title: "relationship", body: edgeDetails },
   };
   const shown = sheet ? sheets[sheet] : null;
+
+  // The nodes the open insight is about: the answer plate on desktop, the findings sheet on compact screens.
+  const answerPlateShown = wide && plates.findings && !selected && !selectedEdge;
+  const litIds = shownInsights
+    ? litNodeIds(shownInsights, compact ? (sheet === "findings" ? insightFocus : null) : answerPlateShown ? insightFocus ?? "ranking" : null)
+    : [];
+  const openInsight = (focus: InsightFocus) => {
+    setInsightFocus(focus);
+    setSelected(null);
+    setSelectedEdge(null);
+    setTool("findings");
+  };
+  const insightChips = compact && shownInsights && !shown && !showcase && !chatResult && (
+    <div className="insight-chips pointer-events-auto" aria-label="Ask the graph">
+      {shownInsights.ranking.length > 0 && <button type="button" className="insight-chip" onClick={() => openInsight("ranking")}>most ordered?</button>}
+      {shownInsights.bill && <button type="button" className="insight-chip" onClick={() => openInsight("bill")}>does a bill add up?</button>}
+    </div>
+  );
 
   // On desktop the look menus and the filters hang above their tool.
   const popover = (id: ToolId) => (
@@ -799,6 +844,7 @@ export function Console() {
         palette={theme.palette}
         viz={viz}
         selectedId={selected?.id ?? null}
+        litIds={litIds}
         onSelect={handleNodeSelect}
         onLinkSelect={handleEdgeSelect}
         clear={chrome}
@@ -851,6 +897,10 @@ export function Console() {
           </h1>
         </div>
 
+        {compact && shownInsights && !(merchantSnapshot || merchantLoading || merchantError) && (
+          <InsightStrip insights={shownInsights} index={stripIndex} onNext={() => setStripIndex((at) => at + 1)} />
+        )}
+
         {compact && (merchantSnapshot || merchantLoading || merchantError) && (
           <div className="merchant-strip pointer-events-auto" role="status">
             <span className="tag">{merchantState}</span>
@@ -867,7 +917,14 @@ export function Console() {
       {wide && (
         <>
           {/* left: metrics ledger, once there are metrics to show */}
-          {plates.metrics && snapshot.metrics.length > 0 && (
+          {plates.metrics && shownInsights && (
+            <div ref={ledgerRef} className="pointer-events-none absolute left-4 top-1/2 hidden -translate-y-1/2 lg:block">
+              <div className="pointer-events-auto plate insight-plate w-[17rem] no-scrollbar">
+                <LedgerPanel insights={shownInsights} />
+              </div>
+            </div>
+          )}
+          {plates.metrics && !shownInsights && snapshot.metrics.length > 0 && (
             <div ref={ledgerRef} className="pointer-events-none absolute left-4 top-1/2 hidden -translate-y-1/2 lg:block">
               <div className="pointer-events-auto plate w-[12.5rem]">
                 {snapshot.metrics.map((m) => (
@@ -903,6 +960,16 @@ export function Console() {
                 </div>
                 {edgeDetails}
               </div>
+            ) : plates.findings && shownInsights ? (
+              <div className="pointer-events-auto plate insight-plate no-scrollbar">
+                <div className="flex items-center justify-between border-b border-border px-3 py-2">
+                  <span className="tag">findings · from the graph</span>
+                  <button className="tag hover:text-foreground" onClick={() => setPlates((current) => ({ ...current, findings: false }))}>
+                    hide
+                  </button>
+                </div>
+                <AnswerPanel insights={shownInsights} focus={insightFocus ?? "ranking"} onFocus={setInsightFocus} />
+              </div>
             ) : (
               plates.findings && findingItems.length > 0 && (
                 <div className="pointer-events-auto plate">
@@ -932,6 +999,7 @@ export function Console() {
           </section>
         )}
         {PRIVATE_CHAT ? answerCard : showcaseCard}
+        {insightChips}
         <div className="dock-bar">
           {toolbar}
           {askPill}
