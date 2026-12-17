@@ -41,5 +41,5 @@ npx -y netlify-cli@27.29.0 deploy --prod --no-build --dir frontend/dist --site "
 
 uv run python scripts/verify_site_exposure.py --url "$url"
 uv run --with playwright==1.63.0 python scripts/verify_frontend_browser.py --strict \
-  --require-live-graph --channel "${LUNARBIT_BROWSER_CHANNEL:-chrome}" --url "$url/"
+  --require-live-graph --require-insights --channel "${LUNARBIT_BROWSER_CHANNEL:-chrome}" --url "$url/"
 echo "deployed $revision to $url"

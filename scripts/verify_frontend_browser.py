@@ -33,6 +33,7 @@ class BrowserConfig:
     strict: bool
     require_live_graph: bool = False
     channel: str | None = None
+    require_insights: bool = False
 
 
 def _parse_args() -> BrowserConfig:
@@ -58,6 +59,11 @@ def _parse_args() -> BrowserConfig:
         help="fail unless the live public projection loads with nodes (for deployed sites)",
     )
     parser.add_argument(
+        "--require-insights",
+        action="store_true",
+        help="fail unless the money insights show beside the graph on desktop and a phone",
+    )
+    parser.add_argument(
         "--channel",
         help="use an installed browser such as chrome instead of Playwright's own Chromium",
     )
@@ -69,6 +75,7 @@ def _parse_args() -> BrowserConfig:
         strict=args.strict,
         require_live_graph=args.require_live_graph,
         channel=args.channel,
+        require_insights=args.require_insights,
     )
 
 
@@ -882,6 +889,45 @@ def _check_canvas_resolution(browser: Any, url: str) -> None:
         context.close()
 
 
+def _check_insights(browser: Any, url: str) -> None:
+    """The money insights sit beside the graph on desktop, and a phone opens them from a chip."""
+    page = browser.new_page(viewport={"width": 1440, "height": 900})
+    try:
+        page.goto(url, wait_until="domcontentloaded")
+        _wait_for_graph(page)
+        for name in (
+            "From receipts to a ledger",
+            "Most ordered restaurants",
+            "One bill, reconciled",
+        ):
+            part = page.get_by_label(name, exact=True)
+            part.wait_for(state="visible", timeout=15_000)
+            box = part.bounding_box()
+            _assert(
+                box is not None and box["x"] >= 0 and box["x"] + box["width"] <= 1440,
+                f"desktop: {name} leaves the screen",
+            )
+    finally:
+        page.close()
+    context = browser.new_context(
+        viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True
+    )
+    try:
+        page = context.new_page()
+        page.goto(url, wait_until="domcontentloaded")
+        _wait_for_graph(page)
+        page.locator(".insight-strip").wait_for(state="visible", timeout=15_000)
+        page.get_by_role("button", name="most ordered?", exact=True).tap()
+        sheet = page.locator('[data-sheet="findings"]')
+        sheet.wait_for(state="visible", timeout=2_000)
+        _assert(
+            sheet.get_by_label("Most ordered restaurants", exact=True).count() == 1,
+            "phone: the chip did not open the most-ordered answer",
+        )
+    finally:
+        context.close()
+
+
 def _check_streamed_chat(page: Any, question: str) -> None:
     ask = page.get_by_label("Ask Lunarbit")
     ask.fill(question)
@@ -932,6 +978,8 @@ def run(config: BrowserConfig) -> int:
                 _check_public_ask(page)
                 _check_graph_text_is_inert(browser, config.url)
                 _check_canvas_resolution(browser, config.url)
+                if config.require_insights:
+                    _check_insights(browser, config.url)
                 if config.chat_question:
                     _check_streamed_chat(page, config.chat_question)
             finally:
@@ -950,6 +998,8 @@ def run(config: BrowserConfig) -> int:
         "inert graph "
         "text, canvas resolution"
     )
+    if config.require_insights:
+        print("PASS: money insights on desktop and phone")
     if config.chat_question:
         print("PASS: streamed Ask answer contract")
     return 0
