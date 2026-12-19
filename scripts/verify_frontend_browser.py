@@ -702,8 +702,13 @@ def _check_touch_chrome(browser: Any, url: str) -> None:
         page.locator("[data-sheet]").wait_for(state="visible", timeout=2_000)
         style.tap()
         page.locator("[data-sheet]").wait_for(state="hidden", timeout=2_000)
-        page.wait_for_timeout(300)  # colour transitions end
-        lit, rest = (tool.evaluate("(el) => getComputedStyle(el).color") for tool in (style, view))
+        for _ in range(20):  # the colour fade ends late when the graph's intro is busy
+            page.wait_for_timeout(100)
+            lit, rest = (
+                tool.evaluate("(el) => getComputedStyle(el).color") for tool in (style, view)
+            )
+            if lit == rest:
+                break
         _assert(lit == rest, f"a tapped tool stays lit after its sheet closes: {lit} vs {rest}")
     finally:
         context.close()
