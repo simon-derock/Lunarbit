@@ -175,6 +175,15 @@ def _tool(page: Any, name: str) -> Any:
     return page.locator("[data-toolbar]").get_by_role("button", name=name, exact=True)
 
 
+def _hold_style(page: Any, name: str) -> None:
+    """Pick a style from the toolbar, which also stops the styles changing by themselves."""
+    _tool(page, "style").click()
+    page.locator("[data-menu]").get_by_text(name, exact=True).click()
+    _tool(page, "style").click()
+    page.locator("[data-menu]").wait_for(state="hidden", timeout=2_000)
+    page.wait_for_timeout(2_500)  # the new shape finishes its intro
+
+
 def _check_shell(page: Any, config: BrowserConfig) -> None:
     with page.expect_response(lambda reply: _is_snapshot(reply.url)) as loaded:
         page.goto(config.url, wait_until="domcontentloaded")
@@ -635,7 +644,7 @@ def _check_click_after_pan(page: Any) -> None:
     _serve_fixture(page)
     try:
         _open_at(page, 1440, 900)
-        page.wait_for_timeout(2_500)
+        _hold_style(page, "Cortex")
         x, y, label = _find_node(page, lambda px, py: page.mouse.click(px, py), compact=False)
         _clear_selection(page, compact=False)
         for dx, dy in ((70, 45), (-70, -45)):
@@ -664,7 +673,7 @@ def _check_shaky_tap(browser: Any, url: str) -> None:
         _serve_fixture(page)
         page.goto(url, wait_until="domcontentloaded")
         _wait_for_graph(page)
-        page.wait_for_timeout(2_500)
+        _hold_style(page, "Cortex")
         cdp = context.new_cdp_session(page)
 
         def tap(x: float, y: float, drift: float = 0.0) -> None:
@@ -793,10 +802,7 @@ def _check_merchant_error(browser: Any, url: str) -> None:
         page.goto(url, wait_until="domcontentloaded")
         _wait_for_graph(page)
         # a free force layout puts the six-way merchant hub at the middle of the stage
-        _tool(page, "style").click()
-        page.locator("[data-menu]").get_by_text("Neuron", exact=True).click()
-        page.keyboard.press("Escape")
-        page.wait_for_timeout(3_000)
+        _hold_style(page, "Neuron")
         _find_node(page, lambda px, py: page.mouse.click(px, py), compact=False, merchant=True)
         notice = page.locator(".merchant-neighborhood-status")
         page.get_by_text("neighborhood unavailable").wait_for(timeout=5_000)
@@ -851,7 +857,7 @@ def _check_graph_text_is_inert(browser: Any, url: str) -> None:
         _serve_fixture(page, title_prefix='<img src="x" onerror="window.__lunarbitInjected = 1">')
         page.goto(url, wait_until="domcontentloaded")
         _wait_for_graph(page)
-        page.wait_for_timeout(2_500)
+        _hold_style(page, "Cortex")
         # hover across the stage, then open a node, so every place a label is shown renders one
         for x in range(520, 921, 40):
             for y in (360, 450, 540):
@@ -951,6 +957,47 @@ def _check_style_swap(page: Any) -> None:
         )
         page.wait_for_timeout(2_500)  # the new shape finishes its intro
     page.keyboard.press("Escape")
+
+
+_THEME = """() => [...document.querySelector('main').classList]
+  .find((name) => name.startsWith('theme-')).slice('theme-'.length)"""
+
+
+def _check_style_round(browser: Any, url: str) -> None:
+    """Left alone, the opening style gives way after seven seconds; a toolbar press ends that."""
+    context = browser.new_context(viewport={"width": 1440, "height": 900})
+    try:
+        page = context.new_page()
+        _serve_fixture(page)
+        page.goto(url, wait_until="domcontentloaded")
+        _wait_for_graph(page)
+        _assert(page.evaluate(_THEME) == "event-horizon", "the console opens on another style")
+        page.wait_for_timeout(5_000)
+        _assert(page.evaluate(_THEME) == "event-horizon", "the opening style leaves too early")
+        for theme in ("rose", "stellar-forge"):
+            page.wait_for_function(f"() => ({_THEME})() === '{theme}'", timeout=12_000)
+        _tool(page, "filters").click()
+        _tool(page, "filters").click()
+        page.wait_for_timeout(9_000)
+        _assert(
+            page.evaluate(_THEME) == "stellar-forge",
+            "the style keeps changing after the reader used the toolbar",
+        )
+    finally:
+        context.close()
+    context = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce")
+    try:
+        page = context.new_page()
+        _serve_fixture(page)
+        page.goto(url, wait_until="domcontentloaded")
+        _wait_for_graph(page)
+        page.wait_for_timeout(9_000)
+        _assert(
+            page.evaluate(_THEME) == "event-horizon",
+            "with reduced motion asked for, the style changes by itself",
+        )
+    finally:
+        context.close()
 
 
 def _check_insights(browser: Any, url: str) -> None:
@@ -1058,6 +1105,7 @@ def run(config: BrowserConfig) -> int:
                 _check_public_ask(page)
                 _check_graph_text_is_inert(browser, config.url)
                 _check_canvas_resolution(browser, config.url)
+                _check_style_round(browser, config.url)
                 if config.require_insights:
                     _check_insights(browser, config.url)
                 if config.chat_question:
@@ -1076,7 +1124,7 @@ def run(config: BrowserConfig) -> int:
         "sheets, still document, touch-safe chrome, composited motion, reduced motion, "
         "taps after pans and shaky taps, retry after a failed load, merchant errors, public Ask, "
         "inert graph "
-        "text, canvas resolution"
+        "text, canvas resolution, styles changing by themselves"
     )
     if config.require_insights:
         print("PASS: money insights on desktop and phone")
