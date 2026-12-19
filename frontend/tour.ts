@@ -16,3 +16,12 @@ export function tourSteps(cards: readonly (readonly string[])[]): string[][] {
   }
   return steps;
 }
+
+/** How long a style stays up before the next one takes its place, until the reader uses the toolbar. */
+export const STYLE_TURN_MS = 7000;
+/** The styles shown in turn, by id, from the one the console opens on. */
+export const STYLE_ROUND = ["event-horizon", "cortex", "dyson-sphere", "collider"];
+
+export function nextStyle(id: string): string {
+  return STYLE_ROUND[(STYLE_ROUND.indexOf(id) + 1) % STYLE_ROUND.length]!;
+}

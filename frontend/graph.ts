@@ -1780,7 +1780,7 @@ export const VIZ_PROFILES: VizProfile[] = [
 
 
 /** The style the console opens on; its preferred theme is the first theme. */
-export const DEFAULT_VIZ = VIZ_PROFILES.find((viz) => viz.id === "cortex") ?? VIZ_PROFILES[0]!;
+export const DEFAULT_VIZ = VIZ_PROFILES.find((viz) => viz.id === "event-horizon") ?? VIZ_PROFILES[0]!;
 
 /* ------------------------------------------------------------------ *
  * Formations — deterministic target points sampled from a silhouette

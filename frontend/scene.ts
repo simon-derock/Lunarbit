@@ -1,5 +1,5 @@
 // The pictures some styles set their nodes into. Each is one brightness channel, so it takes the
-// colours of whichever theme is on; it is fetched only when its style is picked.
+// colours of whichever theme is on; it is fetched only when its style is picked or comes next.
 import { useEffect, useMemo, useState } from "react";
 import { isScene, type Formation, type Palette, type SceneId } from "./graph";
 import collider from "./scenes/collider.webp";

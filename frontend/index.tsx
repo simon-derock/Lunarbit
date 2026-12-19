@@ -16,7 +16,8 @@ import {
 import { Icon } from "./icons";
 import { AnswerPanel, answerPages, deckPages, InsightMenu, InsightStrip, LedgerPanel, ledgerPages, type DeckTab, type LedgerPage } from "./Insights";
 import { litNodeIds, type InsightFocus } from "./insights";
-import { tourSteps, TOUR_STEP_MS } from "./tour";
+import { sceneReady } from "./scene";
+import { nextStyle, STYLE_TURN_MS, tourSteps, TOUR_STEP_MS } from "./tour";
 import { Wordmark } from "./Wordmark";
 import { useMediaQuery, useViewportState } from "./viewport";
 
@@ -32,6 +33,8 @@ const SNAPSHOT_CACHE_KEY = "lunarbit.public.snapshot.v1";
 const DECK_HIDDEN_KEY = "lunarbit.insights.hidden";
 // what a reader does that ends the cards' intro
 const ENDS_TOUR = ["pointerdown", "keydown", "wheel"] as const;
+// what a reader does that gives the style on screen its full time again
+const HOLDS_STYLE = ["pointerdown", "pointermove", "keydown", "wheel"] as const;
 const LUNARBIT_PRODUCT_URL = "https://github.com/simon-derock/Lunarbit";
 // Private chat answers from personal records; only a private, access-controlled build turns it on.
 // Everywhere else Ask goes to the reviewed public showcase.
@@ -46,6 +49,9 @@ type SheetId = ToolId | "node" | "edge";
 const LOOK_TOOLS: LookTool[] = ["view", "style", "theme"];
 const READ_TOOLS: ToolId[] = ["filters", "findings", "metrics"];
 const isLook = (id: ToolId): id is LookTool => (LOOK_TOOLS as ToolId[]).includes(id);
+
+// the opening style's picture loads beside the graph data instead of after it
+void sceneReady(DEFAULT_VIZ.formation);
 
 type Option = { id: string; name: string; hint?: string; swatches?: string[] };
 
@@ -153,13 +159,26 @@ export function Console() {
   const [vizId, setVizId] = useState(DEFAULT_VIZ.id);
   const [themeId, setThemeId] = useState(DEFAULT_VIZ.preferredTheme);
   // A style brings its theme, but only once the graph is drawn in it, so both change in one frame.
-  const drawnStyle = useRef(DEFAULT_VIZ.id);
+  const [drawnId, setDrawnId] = useState(DEFAULT_VIZ.id);
   const styleTheme = useRef<{ style: string; theme: string } | null>(null);
   const handleStyleDrawn = (style: string) => {
-    drawnStyle.current = style;
+    setDrawnId(style);
     if (styleTheme.current?.style !== style) return;
     setThemeId(styleTheme.current.theme);
     styleTheme.current = null;
+  };
+  const showStyle = (style: string) => {
+    setVizId(style);
+    styleTheme.current = { style, theme: VIZ_PROFILES.find((v) => v.id === style)!.preferredTheme };
+    if (drawnId === style) handleStyleDrawn(style);
+  };
+  // Styles follow one another until the reader uses the toolbar.
+  const [rotating, setRotating] = useState(true);
+  const stopRotating = () => {
+    if (!rotating) return;
+    setRotating(false);
+    // a style still on its way stays away
+    if (drawnId !== vizId) showStyle(drawnId);
   };
   const [sort, setSort] = useState<SortId>("weight");
   const [minConfidence, setMinConfidence] = useState(0.6);
@@ -460,6 +479,31 @@ export function Console() {
     return halt;
   }, [touring, compact]);
 
+  // Left alone, the graph shows its styles in turn, each for its full time on screen. A node, an
+  // answer or a question in hand holds the style, and so does a hidden window.
+  const reading = Boolean(selected || selectedEdge || merchantSnapshot || merchantLoading || ask || chatBusy || showcase || chatResult);
+  const styleWaits = rotating && Boolean(liveSnapshot) && !reading && drawnId === vizId && !viewport.reducedMotion;
+  useEffect(() => {
+    if (!styleWaits) return;
+    const next = nextStyle(vizId);
+    void sceneReady(VIZ_PROFILES.find((v) => v.id === next)!.formation);
+    let timer = 0;
+    const wait = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => (document.hidden ? wait() : showStyle(next)), STYLE_TURN_MS);
+    };
+    const hold = (event: Event) => {
+      // a pointer passing over holds nothing; one that presses or drags does
+      if (event.type !== "pointermove" || (event as PointerEvent).buttons) wait();
+    };
+    for (const kind of HOLDS_STYLE) window.addEventListener(kind, hold, { capture: true, passive: true });
+    wait();
+    return () => {
+      window.clearTimeout(timer);
+      for (const kind of HOLDS_STYLE) window.removeEventListener(kind, hold, true);
+    };
+  }, [styleWaits, vizId]);
+
   const activeLayers = profile.layers.filter((l) => !mutedLayers.includes(l));
   const activeRels = profile.relationships.filter((r) => !mutedRels.includes(r));
 
@@ -692,15 +736,14 @@ export function Console() {
   const lookValue: Record<LookTool, string> = { view: profileId, style: vizId, theme: themeId };
   const lookName: Record<LookTool, string> = { view: profile.name, style: viz.name, theme: theme.name };
   const pickLook = (id: LookTool, value: string) => {
+    stopRotating();
     if (id === "view") setProfileId(value);
     if (id === "theme") {
       styleTheme.current = null; // the reader's own pick outranks a style still on its way
       setThemeId(value);
     }
     if (id === "style") {
-      setVizId(value);
-      styleTheme.current = { style: value, theme: VIZ_PROFILES.find((v) => v.id === value)!.preferredTheme };
-      if (drawnStyle.current === value) handleStyleDrawn(value);
+      showStyle(value);
     }
     // a view is a destination; styles and themes stay open so they can be compared
     if (id === "view") setTool(null);
@@ -729,6 +772,7 @@ export function Console() {
     else setTool(null);
   };
   const pressTool = (id: ToolId) => {
+    stopRotating();
     // the desktop keeps findings and metrics on plates beside the graph; their tools show or hide them
     if (wide && (id === "findings" || id === "metrics")) {
       setPlates((current) => ({ ...current, [id]: !current[id] }));
