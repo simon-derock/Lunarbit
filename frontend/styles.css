@@ -342,6 +342,9 @@ body {
   background-size: 26px 26px, 100% 100%;
 }
 
+/* The scenes bring their own light: their ground stays flat so the pictures meet it without an edge. */
+:is(.theme-event-horizon, .theme-stellar-forge, .theme-beamline) :is(.grain, .hdr) { display: none; }
+
 /* ------------------------------------------------------------------ *
  * Floating toolbar. Every console control rides in one small capsule
  * at the foot of the screen, with the Ask pill beside it (above it on

@@ -6,6 +6,7 @@ import { plainEdge, type GraphEdge, type GraphNode, type Palette, type VizProfil
 import { LABEL_FAMILY, labelNeighbours, labelWidth as measureLabel } from "./labels";
 import { layoutRequest, settle, type LayoutResult } from "./layout";
 import { isTap, linkHitHalfWidth, nodeHitRadius, pickLink, pickNode } from "./pick";
+import { SCENE_HALF_WIDTH, sceneReady, useScene } from "./scene";
 import { capDevicePixelRatio, useMediaQuery } from "./viewport";
 
 // Both graph canvases follow the page's pixel ratio; 3x phones get 2x, a third of the pixels fewer
@@ -125,13 +126,15 @@ export function GraphSurface({ nodes, edges, palette, viz: chosen, selectedId, l
     let live = true;
     // Until the new layout lands the current graph stays on screen, so a style change swaps a
     // finished shape for a finished shape.
-    const accept = (result: LayoutResult) => {
+    const picture = sceneReady(chosen.formation);
+    const accept = async (result: LayoutResult) => {
+      if (picture) await picture;
       if (live) {
         setLayout({ key: layoutKey, nodes, links, settings, targets: new Map(request.targets), positions: new Map(result.positions) });
       }
     };
     if (typeof Worker === "undefined") {
-      accept(settle(request));
+      void accept(settle(request));
       return () => {
         live = false;
       };
@@ -140,11 +143,11 @@ export function GraphSurface({ nodes, edges, palette, viz: chosen, selectedId, l
     // one layout per worker: it ends as soon as it has answered
     worker.onmessage = (event: MessageEvent<LayoutResult>) => {
       worker.terminate();
-      accept(event.data);
+      void accept(event.data);
     };
     worker.onerror = () => {
       worker.terminate();
-      accept(settle(request));
+      void accept(settle(request));
     };
     worker.postMessage(request);
     return () => {
@@ -160,6 +163,8 @@ export function GraphSurface({ nodes, edges, palette, viz: chosen, selectedId, l
   if (!layout || layout.key === layoutKey) drawnRef.current = chosen;
   const viz = drawnRef.current;
   useLayoutEffect(() => onStyleDrawn?.(viz.id), [viz.id]);
+
+  const scene = useScene(viz.formation, palette);
 
   const data = useMemo(() => {
     if (!layout) return { nodes: [] as SimNode[], links: [] as LinkDatum[] };
@@ -413,7 +418,8 @@ export function GraphSurface({ nodes, edges, palette, viz: chosen, selectedId, l
     const intro = introRef.current;
     const dense = nodes.length > 220 || scale < 0.55;
     // screen-space compensation: marks stay legible when the fit zooms out
-    const zc = Math.min(2.4, Math.max(0.72, 1.0 / scale));
+    // (points of light keep their size in the scene instead, so they never crowd it)
+    const zc = viz.nodeMark === "spark" ? 1.15 : Math.min(2.4, Math.max(0.72, 1.0 / scale));
     const r = (3.4 + Math.sqrt(n.weight) * 1.8) * viz.scale * zc * (0.65 + intro * 0.35);
     const hair = Math.max(0.55, 1.1 / scale);
     const seed = hash(n.id);
@@ -772,6 +778,33 @@ export function GraphSurface({ nodes, edges, palette, viz: chosen, selectedId, l
       }
       ctx.closePath();
       ctx.fill();
+    } else if (viz.nodeMark === "spark") {
+      /* a point of light set into the scene: a white core in its layer's colour, larger where it
+         has relationships, with a fine glint on the hubs */
+      const links = labelNeighborsRef.current.get(n.id)?.length ?? 0;
+      const halo = ctx.createRadialGradient(n.x, n.y, 0, n.x, n.y, r * 2.6);
+      halo.addColorStop(0, fade(color, 0.8));
+      halo.addColorStop(0.4, fade(color, 0.2));
+      halo.addColorStop(1, fade(color, 0));
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(n.x, n.y, r * 2.6, 0, Math.PI * 2);
+      ctx.fill();
+      if (links > 2) {
+        const ray = r * 4;
+        ctx.strokeStyle = fade(palette.ink, 0.5);
+        ctx.lineWidth = hair * 0.5;
+        ctx.beginPath();
+        ctx.moveTo(n.x - ray, n.y);
+        ctx.lineTo(n.x + ray, n.y);
+        ctx.moveTo(n.x, n.y - ray);
+        ctx.lineTo(n.x, n.y + ray);
+        ctx.stroke();
+      }
+      ctx.fillStyle = palette.ink;
+      ctx.beginPath();
+      ctx.arc(n.x, n.y, r * (links ? 0.6 : 0.36), 0, Math.PI * 2);
+      ctx.fill();
     } else {
       // nova: radial spokes, count from sources, length from confidence
       const spokes = Math.max(5, Math.min(14, n.source_count * 2 + 5));
@@ -828,9 +861,10 @@ export function GraphSurface({ nodes, edges, palette, viz: chosen, selectedId, l
     // order, merchant, and evidence nodes retain their names instead of
     // disappearing simply because optional metadata was not projected.
     // Collision-aware placement still declutters dense formations.
-    const show = !phone || highSignal;
+    const inHand = active || lit.has(n.id) || Boolean(near?.has(n.id));
+    const show = viz.labels === "focus" ? inHand : !phone || highSignal;
     if (show && (scale > 0.2 || active)) {
-      const labelSize = active
+      const labelSize = active || viz.labels === "focus"
         ? Math.max(10, Math.min(14, 8.4 / Math.max(scale, 0.6)))
         : dense
           ? Math.max(5.2, Math.min(7.4, 6.8 / Math.max(scale, 0.7)))
@@ -886,7 +920,7 @@ export function GraphSurface({ nodes, edges, palette, viz: chosen, selectedId, l
       ctx.strokeStyle = fade(palette.paper, isDark ? 0.72 : 0.9);
       ctx.lineWidth = Math.max(1.5, labelSize * 0.22);
       ctx.strokeText(label, chosen.x, chosen.y);
-      ctx.fillStyle = active ? palette.ink : fade(color, 0.82);
+      ctx.fillStyle = active || viz.labels === "focus" ? palette.ink : fade(color, 0.82);
       ctx.fillText(label, chosen.x, chosen.y);
     }
     ctx.globalAlpha = 1;
@@ -940,10 +974,11 @@ export function GraphSurface({ nodes, edges, palette, viz: chosen, selectedId, l
     }
 
     if (viz.edgeMark === "spectral") {
+      const rest = viz.nodeMark === "spark" ? 0.4 : 1; // over a scene, only strands in hand speak up
       const g = ctx.createLinearGradient(s.x, s.y, t.x, t.y);
-      g.addColorStop(0, fade(hueOf(s), hot ? 0.95 : 0.42));
-      g.addColorStop(0.5, fade(hueOf(t), hot ? 0.8 : 0.3));
-      g.addColorStop(1, fade(hueOf(t), hot ? 0.95 : 0.42));
+      g.addColorStop(0, fade(hueOf(s), hot ? 0.95 : 0.42 * rest));
+      g.addColorStop(0.5, fade(hueOf(t), hot ? 0.8 : 0.3 * rest));
+      g.addColorStop(1, fade(hueOf(t), hot ? 0.95 : 0.42 * rest));
       ctx.strokeStyle = g;
       ctx.lineWidth = w * 0.95;
       ctx.beginPath();
@@ -1090,6 +1125,9 @@ export function GraphSurface({ nodes, edges, palette, viz: chosen, selectedId, l
                 "#0b0d0d",
                 "#080d16",
                 "#eee8dc",
+                "#000207",
+                "#040201",
+                "#04020b",
               ].includes(palette.paper)
                 ? "rgba(0,0,0,0)"
                 : palette.paper
@@ -1155,8 +1193,18 @@ export function GraphSurface({ nodes, edges, palette, viz: chosen, selectedId, l
               settleRef.current = null;
               settled?.();
             }}
-            onRenderFramePre={() => {
+            onRenderFramePre={(ctx: CanvasRenderingContext2D) => {
               labelGridRef.current.clear();
+              if (!scene) return;
+              // the picture opens with the nodes and steps back while one of them is in hand
+              const intro = introRef.current;
+              const half = SCENE_HALF_WIDTH * (0.94 + 0.06 * intro);
+              const tall = (half * scene.height) / scene.width;
+              ctx.save();
+              ctx.globalAlpha = intro * (near ? 0.5 : 1);
+              ctx.imageSmoothingQuality = "high";
+              ctx.drawImage(scene, -half, -tall, half * 2, tall * 2);
+              ctx.restore();
             }}
 
           />

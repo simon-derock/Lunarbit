@@ -3,6 +3,8 @@
  * Mirrors the public FastAPI projection only.
  * ------------------------------------------------------------------ */
 
+import { SCENE_POINTS } from "./scenePoints";
+
 export type LayerId =
   | "evidence"
   | "commerce"
@@ -1119,6 +1121,96 @@ export const THEMES: ThemePreset[] = [
       chroma: ["#faf1dd", "#f3d9a1", "#e6bf6a", "#b8873a", "#8a6224", "#4a3517"],
     },
   },
+  {
+    id: "event-horizon",
+    name: "Event Horizon",
+    hint: "Absolute black · electric blue · white heat",
+    vars: {
+      "--background": "#000207",
+      "--surface": "#050b18",
+      "--foreground": "#eef6ff",
+      "--muted-foreground": "#7f96bd",
+      "--border": "#12233f",
+      "--primary": "#8cc3ff",
+      "--primary-foreground": "#000207",
+      "--accent": "#2f7fee",
+    },
+    palette: {
+      paper: "#000207",
+      ink: "#eef6ff",
+      edge: "rgba(120,180,255,0.2)",
+      edgeHot: "rgba(232,244,255,0.94)",
+      layers: {
+        evidence: "#9ccbff",
+        commerce: "#5aa4ff",
+        product: "#3f86ff",
+        identity: "#74b4ff",
+        financial: "#c3e0ff",
+        intelligence: "#2f6ef0",
+      },
+      chroma: ["#f4f9ff", "#8cc3ff", "#2f7fee", "#0b3c9c", "#04143d", "#000207"],
+    },
+  },
+  {
+    id: "stellar-forge",
+    name: "Stellar Forge",
+    hint: "Carbon black · molten gold · star white",
+    vars: {
+      "--background": "#040201",
+      "--surface": "#120b05",
+      "--foreground": "#fff4e0",
+      "--muted-foreground": "#b0916a",
+      "--border": "#2f1e0e",
+      "--primary": "#ffcf7d",
+      "--primary-foreground": "#040201",
+      "--accent": "#e08a26",
+    },
+    palette: {
+      paper: "#040201",
+      ink: "#fff4e0",
+      edge: "rgba(255,190,100,0.2)",
+      edgeHot: "rgba(255,244,220,0.94)",
+      layers: {
+        evidence: "#ffd58a",
+        commerce: "#ffb84d",
+        product: "#f59a2e",
+        identity: "#ffc468",
+        financial: "#ffe2a8",
+        intelligence: "#e07d1c",
+      },
+      chroma: ["#fffaf0", "#ffd58a", "#e08a26", "#7d3a0c", "#2a1206", "#040201"],
+    },
+  },
+  {
+    id: "beamline",
+    name: "Beamline",
+    hint: "Vacuum black · ultraviolet · ice lilac",
+    vars: {
+      "--background": "#04020b",
+      "--surface": "#0d0720",
+      "--foreground": "#f5efff",
+      "--muted-foreground": "#9788c0",
+      "--border": "#22164a",
+      "--primary": "#c9a4ff",
+      "--primary-foreground": "#04020b",
+      "--accent": "#9a5cff",
+    },
+    palette: {
+      paper: "#04020b",
+      ink: "#f5efff",
+      edge: "rgba(180,140,255,0.2)",
+      edgeHot: "rgba(244,236,255,0.94)",
+      layers: {
+        evidence: "#d0adff",
+        commerce: "#b184ff",
+        product: "#9a5cff",
+        identity: "#c095ff",
+        financial: "#e6d2ff",
+        intelligence: "#7c3ff0",
+      },
+      chroma: ["#fffbff", "#dcc0ff", "#9a5cff", "#4f22b5", "#1a0d45", "#04020b"],
+    },
+  },
 ];
 
 
@@ -1289,7 +1381,8 @@ export type NodeMark =
   | "planet"
   | "ganglion"
   | "astro"
-  | "arbor";
+  | "arbor"
+  | "spark";
 export type EdgeMark =
   | "dendrite"
   | "spectral"
@@ -1300,7 +1393,9 @@ export type EdgeMark =
   | "varicose"
   | "tendril";
 /** global formation the layout is pulled into */
-export type Formation = "free" | "brain" | "moon" | "orbit" | "culture";
+export type Formation = "free" | "brain" | "moon" | "orbit" | "culture" | SceneId;
+/** formations that are places in a rendered picture (scene.ts) */
+export type SceneId = keyof typeof SCENE_POINTS;
 
 
 export interface VizProfile {
@@ -1311,7 +1406,8 @@ export interface VizProfile {
   edgeMark: EdgeMark;
   /** layer = 6 semantic hues · chroma = per-node spectral index */
   colorMode: "layer" | "chroma";
-  labels: "hover" | "hubs" | "all";
+  /** focus = only the nodes in hand are named; every other style names all it has room for */
+  labels: "hover" | "hubs" | "all" | "focus";
   particles: boolean;
   charge: number;
   linkDistance: number;
@@ -1548,8 +1644,8 @@ export const VIZ_PROFILES: VizProfile[] = [
     scale: 0.62,
     formation: "brain",
     formStrength: 0.9,
-    // Platinum tissue with champagne signal on mineral black: the first look, and the moon's own gold.
-    preferredTheme: "obsidian-observatory",
+    // Pink tissue on warm black: the first look, the owner's choice.
+    preferredTheme: "rose",
   },
   {
     id: "selene",
@@ -1630,6 +1726,55 @@ export const VIZ_PROFILES: VizProfile[] = [
     formation: "free",
     formStrength: 0,
     preferredTheme: "corium",
+  },
+  /* ---- scenes: a rendered picture under the graph, with the nodes set into it ---- */
+  {
+    id: "event-horizon",
+    name: "Event Horizon",
+    hint: "Black hole · bent light · hairline plasma",
+    nodeMark: "spark",
+    edgeMark: "spectral",
+    colorMode: "layer",
+    labels: "focus",
+    particles: false,
+    charge: -8,
+    linkDistance: 60,
+    scale: 0.3,
+    formation: "singularity",
+    formStrength: 0.9,
+    preferredTheme: "event-horizon",
+  },
+  {
+    id: "dyson-sphere",
+    name: "Dyson Sphere",
+    hint: "Half-built shell · city lights · orbital rings",
+    nodeMark: "spark",
+    edgeMark: "spectral",
+    colorMode: "layer",
+    labels: "focus",
+    particles: false,
+    charge: -8,
+    linkDistance: 60,
+    scale: 0.3,
+    formation: "dyson",
+    formStrength: 0.9,
+    preferredTheme: "stellar-forge",
+  },
+  {
+    id: "collider",
+    name: "Collider",
+    hint: "Detector rings · particle tracks · live hits",
+    nodeMark: "spark",
+    edgeMark: "spectral",
+    colorMode: "layer",
+    labels: "focus",
+    particles: false,
+    charge: -8,
+    linkDistance: 60,
+    scale: 0.3,
+    formation: "collider",
+    formStrength: 0.9,
+    preferredTheme: "beamline",
   },
 ];
 
@@ -1734,14 +1879,33 @@ function brainContour(k: number, total: number, shrink = 1) {
   };
 }
 
+const SCENES = new Map(
+  Object.entries(SCENE_POINTS).map(([id, points]) => {
+    const flat = points.split(" ").map(Number);
+    return [id, Array.from({ length: flat.length / 2 }, (_, i) => ({ x: flat[i * 2]!, y: flat[i * 2 + 1]! }))];
+  }),
+);
+
+export function isScene(formation: Formation): formation is SceneId {
+  return SCENES.has(formation);
+}
+
 export function formationTargets(
   formation: Formation,
   nodes: { id: string }[],
 ): Map<string, { x: number; y: number }> {
   const out = new Map<string, { x: number; y: number }>();
   const n = Math.max(1, nodes.length);
+  const scene = SCENES.get(formation);
   nodes.forEach((node, i) => {
     const r = seeded(node.id, formation.length * 7 + 11);
+    if (scene) {
+      // past the last place, nodes double up beside an earlier one
+      const { x, y } = scene[i % scene.length]!;
+      const spill = i < scene.length ? 0 : 9;
+      out.set(node.id, { x: x + (r() - 0.5) * spill, y: y + (r() - 0.5) * spill });
+      return;
+    }
     let x = 0;
     let y = 0;
     if (formation === "brain") {
