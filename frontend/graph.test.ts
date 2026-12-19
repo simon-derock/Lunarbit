@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { GRAPH_PROFILES, plainEdge } from "./graph";
+import { DEFAULT_VIZ, GRAPH_PROFILES, plainEdge, THEMES, VIZ_PROFILES } from "./graph";
 
 describe("graph views", () => {
   it("list each layer and relationship once, so every filter row keeps a unique key", () => {
@@ -7,6 +7,18 @@ describe("graph views", () => {
       expect(new Set(view.layers).size, `${view.id} layers`).toBe(view.layers.length);
       expect(new Set(view.relationships).size, `${view.id} relationships`).toBe(view.relationships.length);
     }
+  });
+});
+
+describe("looks", () => {
+  it("open on Cortex in Obsidian Observatory", () => {
+    expect(DEFAULT_VIZ.id).toBe("cortex");
+    expect(DEFAULT_VIZ.preferredTheme).toBe("obsidian-observatory");
+  });
+
+  it("pair every style with a theme that exists", () => {
+    const themes = new Set(THEMES.map((theme) => theme.id));
+    expect(VIZ_PROFILES.filter((viz) => !themes.has(viz.preferredTheme))).toEqual([]);
   });
 });
 

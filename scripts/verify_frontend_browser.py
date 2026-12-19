@@ -889,24 +889,87 @@ def _check_canvas_resolution(browser: Any, url: str) -> None:
         context.close()
 
 
+def _check_card_tour(page: Any) -> None:
+    """The first load turns both side cards by itself, then rests on their first pages."""
+    cards = page.locator(".insight-plate")
+    cards.first.wait_for(state="visible", timeout=15_000)
+    page.mouse.move(720, 450)
+    for card, name in ((0, "figures"), (1, "one bill"), (0, "receipts"), (1, "most ordered")):
+        cards.nth(card).locator("[role=tab][aria-selected=true]", has_text=name).wait_for(
+            state="visible", timeout=8_000
+        )
+    page.wait_for_timeout(4_000)
+    resting = cards.locator("[role=tab][aria-selected=true]").all_inner_texts()
+    _assert(
+        [text.strip().lower() for text in resting] == ["receipts", "most ordered"],
+        f"desktop: the cards keep turning after the intro: {resting}",
+    )
+
+
+# Counts the painted samples on the graph in the last frame under the old theme and in the second
+# frame under the new one; the canvas may paint after this probe within the first.
+_STYLE_SWAP = """() => {
+  const canvas = document.querySelector('canvas');
+  const pen = canvas.getContext('2d');
+  const main = document.querySelector('main');
+  const look = () => main.className;
+  const painted = () => {
+    const data = pen.getImageData(0, 0, canvas.width, canvas.height).data;
+    let count = 0;
+    for (let i = 3; i < data.length; i += 4 * 37) if (data[i] > 60) count += 1;
+    return count;
+  };
+  const before = { look: look(), painted: painted() };
+  let frames = 0;
+  window.__styleSwap = null;
+  const step = () => {
+    if (look() !== before.look) frames += 1;
+    if (frames === 2) window.__styleSwap = { before: before.painted, after: painted() };
+    else requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}"""
+
+
+def _check_style_swap(page: Any) -> None:
+    """A new style arrives with its own layout, never painted over the old shape first."""
+    _tool(page, "style").click()
+    options = page.locator("[data-menu]").get_by_role("menuitemradio")
+    for name in ("Golgi Stain", "Nova"):
+        page.evaluate(_STYLE_SWAP)
+        options.filter(has_text=name).first.click()
+        page.wait_for_function("() => window.__styleSwap", timeout=10_000)
+        swap = page.evaluate("() => window.__styleSwap")
+        _assert(
+            swap["after"] < swap["before"] / 2,
+            f"{name} is painted over the old shape before its own layout lands: {swap}",
+        )
+        page.wait_for_timeout(2_500)  # the new shape finishes its intro
+    page.keyboard.press("Escape")
+
+
 def _check_insights(browser: Any, url: str) -> None:
     """The money insights sit beside the graph on desktop and in a deck above a phone's toolbar."""
     page = browser.new_page(viewport={"width": 1440, "height": 900})
     try:
         page.goto(url, wait_until="domcontentloaded")
         _wait_for_graph(page)
-        for name in (
-            "From receipts to a ledger",
-            "Most ordered restaurants",
-            "One bill, reconciled",
+        _check_card_tour(page)
+        for tab, name in (
+            ("receipts", "From receipts to a ledger"),
+            ("figures", "Figures from the graph"),
+            ("most ordered", "Most ordered restaurants"),
+            ("one bill", "One bill, reconciled"),
         ):
+            page.locator(".insight-plate").get_by_role("tab", name=tab, exact=True).click()
             part = page.get_by_label(name, exact=True)
-            part.wait_for(state="visible", timeout=15_000)
+            part.wait_for(state="visible", timeout=2_000)
             box = part.bounding_box()
             _assert(
                 box is not None and box["x"] >= 0 and box["x"] + box["width"] <= 1440,
                 f"desktop: {name} leaves the screen",
             )
+        _check_style_swap(page)
     finally:
         page.close()
     context = browser.new_context(
