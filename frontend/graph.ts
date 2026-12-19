@@ -1548,9 +1548,8 @@ export const VIZ_PROFILES: VizProfile[] = [
     scale: 0.62,
     formation: "brain",
     formStrength: 0.9,
-    // Amethyst gives the brain formation a violet-dusk ground with orchid
-    // filaments for a restrained but expressive intelligence map.
-    preferredTheme: "amethyst",
+    // Platinum tissue with champagne signal on mineral black: the first look, and the moon's own gold.
+    preferredTheme: "obsidian-observatory",
   },
   {
     id: "selene",
@@ -1634,6 +1633,9 @@ export const VIZ_PROFILES: VizProfile[] = [
   },
 ];
 
+
+/** The style the console opens on; its preferred theme is the first theme. */
+export const DEFAULT_VIZ = VIZ_PROFILES.find((viz) => viz.id === "cortex") ?? VIZ_PROFILES[0]!;
 
 /* ------------------------------------------------------------------ *
  * Formations — deterministic target points sampled from a silhouette

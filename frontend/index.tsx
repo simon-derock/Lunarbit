@@ -3,6 +3,7 @@ import { GraphSurface } from "./GraphSurface";
 import { chromeClearance, panelsBeside, splitDock, type Box, type Clearance } from "./camera";
 import { fetchPublicInsights, fetchPublicMerchantNeighborhood, fetchPublicSnapshot, fetchSessionHistory, fetchShowcaseAnswer, mapPublicSnapshot, resumeReviewedChat, streamPrivateChat, type ChatStreamResult, type PublicInsightsPayload, type PublicShowcaseAnswerPayload, type SessionHistory } from "./api";
 import {
+  DEFAULT_VIZ,
   GRAPH_PROFILES,
   SORTS,
   THEMES,
@@ -145,10 +146,18 @@ export function Console() {
   const viewport = useViewportState();
   const wide = useMediaQuery(DESKTOP_QUERY);
   const compact = !wide;
-  const defaultViz = VIZ_PROFILES.find((profile) => profile.id === "cortex") ?? VIZ_PROFILES[0]!;
   const [profileId, setProfileId] = useState(GRAPH_PROFILES[0]!.id);
-  const [vizId, setVizId] = useState(defaultViz.id);
-  const [themeId, setThemeId] = useState("verdant");
+  const [vizId, setVizId] = useState(DEFAULT_VIZ.id);
+  const [themeId, setThemeId] = useState(DEFAULT_VIZ.preferredTheme);
+  // A style brings its theme, but only once the graph is drawn in it, so both change in one frame.
+  const drawnStyle = useRef(DEFAULT_VIZ.id);
+  const styleTheme = useRef<{ style: string; theme: string } | null>(null);
+  const handleStyleDrawn = (style: string) => {
+    drawnStyle.current = style;
+    if (styleTheme.current?.style !== style) return;
+    setThemeId(styleTheme.current.theme);
+    styleTheme.current = null;
+  };
   const [sort, setSort] = useState<SortId>("weight");
   const [minConfidence, setMinConfidence] = useState(0.6);
   const [mutedLayers, setMutedLayers] = useState<LayerId[]>([]);
@@ -628,11 +637,14 @@ export function Console() {
   const lookName: Record<LookTool, string> = { view: profile.name, style: viz.name, theme: theme.name };
   const pickLook = (id: LookTool, value: string) => {
     if (id === "view") setProfileId(value);
-    if (id === "theme") setThemeId(value);
+    if (id === "theme") {
+      styleTheme.current = null; // the reader's own pick outranks a style still on its way
+      setThemeId(value);
+    }
     if (id === "style") {
       setVizId(value);
-      const next = VIZ_PROFILES.find((v) => v.id === value);
-      if (next && THEMES.some((t) => t.id === next.preferredTheme)) setThemeId(next.preferredTheme);
+      styleTheme.current = { style: value, theme: VIZ_PROFILES.find((v) => v.id === value)!.preferredTheme };
+      if (drawnStyle.current === value) handleStyleDrawn(value);
     }
     // a view is a destination; styles and themes stay open so they can be compared
     if (id === "view") setTool(null);
@@ -850,6 +862,7 @@ export function Console() {
         litIds={litIds}
         onSelect={handleNodeSelect}
         onLinkSelect={handleEdgeSelect}
+        onStyleDrawn={handleStyleDrawn}
         clear={chrome}
       />
 

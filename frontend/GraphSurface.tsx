@@ -17,6 +17,7 @@ type LinkDatum = GraphEdge & { source: GraphNode & Pt; target: GraphNode & Pt };
 type LabelSide = "left" | "right" | "top" | "bottom";
 type SimNode = GraphNode & Pt & { vx: number; vy: number; fx?: number; fy?: number };
 interface Layout {
+  key: string;
   nodes: GraphNode[];
   links: GraphEdge[];
   settings: ForceSettings;
@@ -57,6 +58,8 @@ interface Props {
   litIds?: readonly string[];
   onSelect: (node: GraphNode | null) => void;
   onLinkSelect: (edge: GraphEdge | null) => void;
+  // The style now on the canvas, told before the frame that first shows it is painted.
+  onStyleDrawn?: (id: string) => void;
   // Screen pixels the console chrome covers on each side; the graph frames itself in the space left.
   clear?: Clearance;
 }
@@ -93,7 +96,7 @@ function hash(id: string) {
   return (h >>> 0) / 4294967296;
 }
 
-export function GraphSurface({ nodes, edges, palette, viz, selectedId, litIds, onSelect, onLinkSelect, clear }: Props) {
+export function GraphSurface({ nodes, edges, palette, viz: chosen, selectedId, litIds, onSelect, onLinkSelect, onStyleDrawn, clear }: Props) {
   const { ref, size } = useSize();
   const fgRef = useRef<any>(null);
   const [hovered, setHovered] = useState<string | null>(null);
@@ -103,28 +106,28 @@ export function GraphSurface({ nodes, edges, palette, viz, selectedId, litIds, o
   const labelNeighborsRef = useRef<Map<string, Pt[]>>(new Map());
 
   /* ---------- layout: settled in a worker, so the first frame is the finished shape ---------- */
-  const settings = useMemo(() => forceSettings(viz), [viz]);
+  const settings = useMemo(() => forceSettings(chosen), [chosen]);
   const layoutKey = useMemo(
     () =>
       JSON.stringify([
         settings,
-        viz.formation,
+        chosen.formation,
         nodes.map((n) => n.id),
         edges.map((e) => [e.source, e.target]),
       ]),
-    [settings, viz.formation, nodes, edges],
+    [settings, chosen.formation, nodes, edges],
   );
   const [layout, setLayout] = useState<Layout | null>(null);
   useEffect(() => {
     const ids = new Set(nodes.map((n) => n.id));
     const links = edges.filter((e) => ids.has(e.source) && ids.has(e.target));
-    const request = layoutRequest(layoutKey, nodes, links, viz.formation, settings);
+    const request = layoutRequest(layoutKey, nodes, links, chosen.formation, settings);
     let live = true;
     // Until the new layout lands the current graph stays on screen, so a style change swaps a
     // finished shape for a finished shape.
     const accept = (result: LayoutResult) => {
       if (live) {
-        setLayout({ nodes, links, settings, targets: new Map(request.targets), positions: new Map(result.positions) });
+        setLayout({ key: layoutKey, nodes, links, settings, targets: new Map(request.targets), positions: new Map(result.positions) });
       }
     };
     if (typeof Worker === "undefined") {
@@ -150,6 +153,13 @@ export function GraphSurface({ nodes, edges, palette, viz, selectedId, litIds, o
     };
     // the key covers nodes, edges, formation and forces
   }, [layoutKey]);
+
+  // A style is drawn only on the layout settled for it: until that lands, the old shape keeps its
+  // old marks, and the page keeps its old theme until it hears of the new one here.
+  const drawnRef = useRef(chosen);
+  if (!layout || layout.key === layoutKey) drawnRef.current = chosen;
+  const viz = drawnRef.current;
+  useLayoutEffect(() => onStyleDrawn?.(viz.id), [viz.id]);
 
   const data = useMemo(() => {
     if (!layout) return { nodes: [] as SimNode[], links: [] as LinkDatum[] };
