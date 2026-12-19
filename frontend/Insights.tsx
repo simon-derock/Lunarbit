@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import type { PublicInsightsPayload } from "./api";
 import { billLines, formatCount, platformSplit, rankingBars, type InsightFocus } from "./insights";
 
@@ -43,29 +43,41 @@ function Figure({ label, value, detail }: { label: string; value: string; detail
   );
 }
 
-/** The left plate on desktop, the metrics sheet on compact screens. */
-export function LedgerPanel({ insights }: { insights: Insights }) {
+function Receipts({ insights }: { insights: Insights }) {
+  return (
+    <div className="insight-row">
+      <div className="tag">from receipts to a ledger</div>
+      <Pipeline insights={insights} />
+    </div>
+  );
+}
+
+function Figures({ insights }: { insights: Insights }) {
   const leader = insights.ranking[0];
   return (
+    <section className="insight-grid" aria-label="Figures from the graph">
+      <Figure label="orders rebuilt" value={formatCount(insights.total_orders)} detail={platformSplit(insights)} />
+      <Figure label="restaurants" value={formatCount(insights.restaurants)} detail={`resolved from ${formatCount(insights.outlets)} platform outlets`} />
+      <Figure
+        label="bill checks"
+        value={formatCount(insights.checks)}
+        detail={
+          <>
+            {formatCount(insights.exact_checks)} exact · <span className="insight-conflict">{formatCount(insights.conflicting_checks)} conflicts kept</span>
+          </>
+        }
+      />
+      {leader && <Figure label="most ordered" value={leader.name} detail={`${formatCount(leader.orders)} orders`} />}
+    </section>
+  );
+}
+
+/** The metrics sheet on compact screens, and the deck's first page: the whole ledger at once. */
+export function LedgerPanel({ insights }: { insights: Insights }) {
+  return (
     <div className="insight-ledger">
-      <div className="insight-row">
-        <div className="tag">from receipts to a ledger</div>
-        <Pipeline insights={insights} />
-      </div>
-      <div className="insight-grid">
-        <Figure label="orders rebuilt" value={formatCount(insights.total_orders)} detail={platformSplit(insights)} />
-        <Figure label="restaurants" value={formatCount(insights.restaurants)} detail={`resolved from ${formatCount(insights.outlets)} platform outlets`} />
-        <Figure
-          label="bill checks"
-          value={formatCount(insights.checks)}
-          detail={
-            <>
-              {formatCount(insights.exact_checks)} exact · <span className="insight-conflict">{formatCount(insights.conflicting_checks)} conflicts kept</span>
-            </>
-          }
-        />
-        {leader && <Figure label="most ordered" value={leader.name} detail={`${formatCount(leader.orders)} orders`} />}
-      </div>
+      <Receipts insights={insights} />
+      <Figures insights={insights} />
       <p className="insight-note">{insights.disclosure}</p>
     </div>
   );
@@ -127,87 +139,106 @@ function Bill({ bill, version, lit }: { bill: NonNullable<Insights["bill"]>; ver
   );
 }
 
-/** The right plate on desktop, the findings sheet on compact screens: an answer and a bill. */
-export function AnswerPanel({
-  insights,
-  focus,
-  onFocus,
-  leadWithFocus = false,
-}: {
-  insights: Insights;
-  focus: InsightFocus | null;
-  // desktop: pointing at a part lights its nodes
-  onFocus?: (focus: InsightFocus) => void;
-  // compact: the part a chip asked for comes first
-  leadWithFocus?: boolean;
-}) {
-  const parts = [
-    insights.ranking.length > 0 && (
-      <div key="ranking" onPointerEnter={() => onFocus?.("ranking")} onFocus={() => onFocus?.("ranking")}>
-        <Ranking insights={insights} lit={focus === "ranking"} />
-      </div>
-    ),
-    insights.bill && (
-      <div key="bill" onPointerEnter={() => onFocus?.("bill")} onFocus={() => onFocus?.("bill")}>
-        <Bill bill={insights.bill} version={insights.algorithm_version} lit={focus === "bill"} />
-      </div>
-    ),
-  ].filter(Boolean);
-  return <div className="insight-answer">{leadWithFocus && focus === "bill" ? parts.reverse() : parts}</div>;
+/** The findings sheet on compact screens: the answer, then the bill. */
+export function AnswerPanel({ insights, focus }: { insights: Insights; focus: InsightFocus | null }) {
+  return (
+    <div className="insight-answer">
+      {insights.ranking.length > 0 && <Ranking insights={insights} lit={focus === "ranking"} />}
+      {insights.bill && <Bill bill={insights.bill} version={insights.algorithm_version} lit={focus === "bill"} />}
+    </div>
+  );
 }
 
+export type LedgerPage = "receipts" | "figures";
 export type DeckTab = "ledger" | InsightFocus;
 
-const DECK_TABS: { id: DeckTab; name: string }[] = [
-  { id: "ledger", name: "ledger" },
-  { id: "ranking", name: "most ordered" },
-  { id: "bill", name: "one bill" },
-];
+interface Page<Id extends string> {
+  id: Id;
+  name: string;
+  body: ReactNode;
+}
+
+/** The pages each card can open; a page the graph has nothing for is left out. */
+export function answerPages(insights: Insights): Page<InsightFocus>[] {
+  const pages: Page<InsightFocus>[] = [];
+  if (insights.ranking.length) pages.push({ id: "ranking", name: "most ordered", body: <Ranking insights={insights} lit /> });
+  if (insights.bill) pages.push({ id: "bill", name: "one bill", body: <Bill bill={insights.bill} version={insights.algorithm_version} lit /> });
+  return pages;
+}
+
+export function ledgerPages(insights: Insights): Page<LedgerPage>[] {
+  return [
+    { id: "receipts", name: "receipts", body: <Receipts insights={insights} /> },
+    { id: "figures", name: "figures", body: <Figures insights={insights} /> },
+  ];
+}
+
+export function deckPages(insights: Insights): Page<DeckTab>[] {
+  return [{ id: "ledger", name: "ledger", body: <LedgerPanel insights={insights} /> }, ...answerPages(insights)];
+}
 
 /**
- * Compact screens: the figures open beside the graph from the start, one tab at a time, above
- * the toolbar. Hiding the deck hands the screen back to the graph.
+ * A card with a menu of pages. Every page keeps its place in one shared cell, so the card holds
+ * its size while pages change and the graph beside it never has to reframe. While `playing`, the
+ * open tab's underline fills until the intro turns the page.
  */
-export function InsightDeck({
-  insights,
-  tab,
-  onTab,
+export function InsightMenu<Id extends string>({
+  className,
+  label,
+  pages,
+  page,
+  playing,
+  onPage,
   onHide,
+  footer,
 }: {
-  insights: Insights;
-  tab: DeckTab;
-  onTab: (tab: DeckTab) => void;
-  onHide: () => void;
+  className: string;
+  label: string;
+  pages: Page<Id>[];
+  page: Id;
+  playing: boolean;
+  onPage: (page: Id) => void;
+  onHide?: () => void;
+  footer?: ReactNode;
 }) {
-  const tabs = DECK_TABS.filter((item) => (item.id === "ranking" ? insights.ranking.length > 0 : item.id === "bill" ? Boolean(insights.bill) : true));
+  const open = pages.some((item) => item.id === page) ? page : pages[0]?.id;
+  // the pages share one scroll area, and each opens at its top
+  const scroller = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (scroller.current) scroller.current.scrollTop = 0;
+  }, [open]);
   return (
-    <section className="sheet insight-deck pointer-events-auto" aria-label="Money insights">
-      <div className="insight-deck-head" role="tablist" aria-label="Money insights">
-        {tabs.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            role="tab"
-            aria-selected={tab === item.id}
-            className="insight-deck-tab tag"
-            onClick={() => onTab(item.id)}
-          >
-            {item.name}
+    <section className={`insight-menu pointer-events-auto ${className}`} aria-label={label}>
+      <div className="insight-menu-head">
+        <div className="insight-tabs" role="tablist" aria-label={label}>
+          {pages.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              aria-selected={item.id === open}
+              data-playing={(playing && item.id === open) || undefined}
+              className="insight-tab tag"
+              onClick={() => onPage(item.id)}
+            >
+              {item.name}
+            </button>
+          ))}
+        </div>
+        {onHide && (
+          <button type="button" className="insight-hide tag" onClick={onHide}>
+            hide
           </button>
+        )}
+      </div>
+      <div ref={scroller} className="insight-pages sheet-body no-scrollbar">
+        {pages.map((item) => (
+          <div key={item.id} role="tabpanel" aria-label={item.name} className="insight-page" data-open={item.id === open || undefined} inert={item.id !== open}>
+            {item.body}
+          </div>
         ))}
-        <button type="button" className="insight-deck-hide tag" onClick={onHide}>
-          hide
-        </button>
       </div>
-      <div className="sheet-body no-scrollbar" role="tabpanel">
-        {tab === "ledger" ? (
-          <LedgerPanel insights={insights} />
-        ) : tab === "ranking" ? (
-          <Ranking insights={insights} lit />
-        ) : insights.bill ? (
-          <Bill bill={insights.bill} version={insights.algorithm_version} lit />
-        ) : null}
-      </div>
+      {footer}
     </section>
   );
 }

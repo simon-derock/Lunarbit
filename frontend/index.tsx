@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { GraphSurface } from "./GraphSurface";
-import { chromeClearance, panelsBeside, splitDock, type Box, type Clearance } from "./camera";
+import { INTRO_MS, chromeClearance, panelsBeside, splitDock, type Box, type Clearance } from "./camera";
 import { fetchPublicInsights, fetchPublicMerchantNeighborhood, fetchPublicSnapshot, fetchSessionHistory, fetchShowcaseAnswer, mapPublicSnapshot, resumeReviewedChat, streamPrivateChat, type ChatStreamResult, type PublicInsightsPayload, type PublicShowcaseAnswerPayload, type SessionHistory } from "./api";
 import {
   DEFAULT_VIZ,
@@ -14,8 +14,9 @@ import {
   type Snapshot,
 } from "./graph";
 import { Icon } from "./icons";
-import { AnswerPanel, InsightDeck, InsightStrip, LedgerPanel, type DeckTab } from "./Insights";
+import { AnswerPanel, answerPages, deckPages, InsightMenu, InsightStrip, LedgerPanel, ledgerPages, type DeckTab, type LedgerPage } from "./Insights";
 import { litNodeIds, type InsightFocus } from "./insights";
+import { tourSteps, TOUR_STEP_MS } from "./tour";
 import { Wordmark } from "./Wordmark";
 import { useMediaQuery, useViewportState } from "./viewport";
 
@@ -29,6 +30,8 @@ const EMPTY_SNAPSHOT: Snapshot = {
 
 const SNAPSHOT_CACHE_KEY = "lunarbit.public.snapshot.v1";
 const DECK_HIDDEN_KEY = "lunarbit.insights.hidden";
+// what a reader does that ends the cards' intro
+const ENDS_TOUR = ["pointerdown", "keydown", "wheel"] as const;
 const LUNARBIT_PRODUCT_URL = "https://github.com/simon-derock/Lunarbit";
 // Private chat answers from personal records; only a private, access-controlled build turns it on.
 // Everywhere else Ask goes to the reviewed public showcase.
@@ -186,7 +189,11 @@ export function Console() {
   const [graphFocusIds, setGraphFocusIds] = useState<string[]>([]);
   // money insights computed from the graph; without them the console keeps its plain plates
   const [insights, setInsights] = useState<PublicInsightsPayload | null>(null);
-  const [insightFocus, setInsightFocus] = useState<InsightFocus | null>(null);
+  const [insightFocus, setInsightFocus] = useState<InsightFocus>("ranking");
+  const [ledgerPage, setLedgerPage] = useState<LedgerPage>("receipts");
+  // the card the intro turns next, while it plays
+  const [turning, setTurning] = useState<number | null>(null);
+  const toured = useRef(false);
   // compact screens open with the insight deck; hiding it is remembered for the visit
   const [deckTab, setDeckTab] = useState<DeckTab>("ledger");
   const [deckHidden, setDeckHidden] = useState(() => {
@@ -403,6 +410,55 @@ export function Console() {
   const snapshot = merchantSnapshot ?? liveSnapshot ?? EMPTY_SNAPSHOT;
   // the insights sit beside a graph on screen, never on an empty stage
   const shownInsights = liveSnapshot ? insights : null;
+
+  // The first load introduces the cards: once the graph has bloomed they turn their pages, one at
+  // a time, and the nodes each page is about light up with it. It plays once per load, waits
+  // under the pointer and in a hidden window, and any press, key or scroll ends it.
+  const touring = Boolean(shownInsights) && !(compact && deckHidden);
+  useEffect(() => {
+    if (!touring || !shownInsights || toured.current) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const ids = (pages: { id: string }[]) => pages.map((page) => page.id);
+    const steps = tourSteps(compact ? [ids(deckPages(shownInsights))] : [ids(ledgerPages(shownInsights)), ids(answerPages(shownInsights))]);
+    if (steps.length < 2) return;
+    const nextCard = (at: number) => steps[at + 1]?.findIndex((page, card) => page !== steps[at]![card]) ?? null;
+    let at = 0;
+    let timer = 0;
+    const halt = () => {
+      window.clearTimeout(timer);
+      setTurning(null);
+      for (const kind of ENDS_TOUR) window.removeEventListener(kind, end, true);
+    };
+    const end = () => {
+      toured.current = true;
+      halt();
+    };
+    const turn = () => {
+      if (document.hidden || document.querySelector(".insight-menu:hover")) {
+        timer = window.setTimeout(turn, 400);
+        return;
+      }
+      at += 1;
+      const open = steps[at]!;
+      if (compact) setDeckTab(open[0] as DeckTab);
+      else {
+        setLedgerPage(open[0] as LedgerPage);
+        if (open[1]) setInsightFocus(open[1] as InsightFocus);
+      }
+      if (at === steps.length - 1) {
+        end();
+        return;
+      }
+      setTurning(nextCard(at));
+      timer = window.setTimeout(turn, TOUR_STEP_MS);
+    };
+    for (const kind of ENDS_TOUR) window.addEventListener(kind, end, true);
+    timer = window.setTimeout(() => {
+      setTurning(nextCard(0));
+      timer = window.setTimeout(turn, TOUR_STEP_MS);
+    }, INTRO_MS);
+    return halt;
+  }, [touring, compact]);
 
   const activeLayers = profile.layers.filter((l) => !mutedLayers.includes(l));
   const activeRels = profile.relationships.filter((r) => !mutedRels.includes(r));
@@ -679,7 +735,6 @@ export function Console() {
       return;
     }
     const showing = compact ? sheet === id : tool === id;
-    if (compact && id === "findings" && !showing) setInsightFocus((current) => current ?? "ranking");
     if (compact) {
       setSelected(null);
       setSelectedEdge(null);
@@ -707,7 +762,7 @@ export function Console() {
   }, [tool, wide, compact, selected, selectedEdge]);
 
   const findingsBody = shownInsights ? (
-    <AnswerPanel insights={shownInsights} focus={insightFocus} leadWithFocus />
+    <AnswerPanel insights={shownInsights} focus={insightFocus} />
   ) : findingItems.length ? (
     <ul>{findingItems}</ul>
   ) : (
@@ -763,10 +818,18 @@ export function Console() {
   const answerPlateShown = wide && plates.findings && !selected && !selectedEdge;
   const compactFocus: InsightFocus | null = sheet === "findings" ? insightFocus : deckShown && deckTab !== "ledger" ? deckTab : null;
   const litIds = shownInsights
-    ? litNodeIds(shownInsights, compact ? compactFocus : answerPlateShown ? insightFocus ?? "ranking" : null)
+    ? litNodeIds(shownInsights, compact ? compactFocus : answerPlateShown ? insightFocus : null)
     : [];
   const insightDeck = deckShown && shownInsights && (
-    <InsightDeck insights={shownInsights} tab={deckTab} onTab={setDeckTab} onHide={() => hideDeck(true)} />
+    <InsightMenu
+      className="sheet insight-deck"
+      label="Money insights"
+      pages={deckPages(shownInsights)}
+      page={deckTab}
+      playing={turning === 0}
+      onPage={setDeckTab}
+      onHide={() => hideDeck(true)}
+    />
   );
 
   // On desktop the look menus and the filters hang above their tool.
@@ -935,9 +998,15 @@ export function Console() {
           {/* left: metrics ledger, once there are metrics to show */}
           {plates.metrics && shownInsights && (
             <div ref={ledgerRef} className="pointer-events-none absolute left-4 top-1/2 hidden -translate-y-1/2 lg:block">
-              <div className="pointer-events-auto plate insight-plate w-[17rem] no-scrollbar">
-                <LedgerPanel insights={shownInsights} />
-              </div>
+              <InsightMenu
+                className="plate insight-plate w-[17rem]"
+                label="Ledger"
+                pages={ledgerPages(shownInsights)}
+                page={ledgerPage}
+                playing={turning === 0}
+                onPage={setLedgerPage}
+                footer={<p className="insight-note">{shownInsights.disclosure}</p>}
+              />
             </div>
           )}
           {plates.metrics && !shownInsights && snapshot.metrics.length > 0 && (
@@ -977,15 +1046,15 @@ export function Console() {
                 {edgeDetails}
               </div>
             ) : plates.findings && shownInsights ? (
-              <div className="pointer-events-auto plate insight-plate no-scrollbar">
-                <div className="flex items-center justify-between border-b border-border px-3 py-2">
-                  <span className="tag">findings · from the graph</span>
-                  <button className="tag hover:text-foreground" onClick={() => setPlates((current) => ({ ...current, findings: false }))}>
-                    hide
-                  </button>
-                </div>
-                <AnswerPanel insights={shownInsights} focus={insightFocus ?? "ranking"} onFocus={setInsightFocus} />
-              </div>
+              <InsightMenu
+                className="plate insight-plate"
+                label="Findings from the graph"
+                pages={answerPages(shownInsights)}
+                page={insightFocus}
+                playing={turning === 1}
+                onPage={setInsightFocus}
+                onHide={() => setPlates((current) => ({ ...current, findings: false }))}
+              />
             ) : (
               plates.findings && findingItems.length > 0 && (
                 <div className="pointer-events-auto plate">
