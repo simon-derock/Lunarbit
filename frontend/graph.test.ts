@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_VIZ, formationPlaces, formationTargets, GRAPH_PROFILES, plainEdge, rampColor, THEMES, VIZ_PROFILES } from "./graph";
+import { DEFAULT_VIZ, formationTargets, GRAPH_PROFILES, isScene, plainEdge, THEMES, VIZ_PROFILES } from "./graph";
 
 describe("graph views", () => {
   it("list each layer and relationship once, so every filter row keeps a unique key", () => {
@@ -22,44 +22,28 @@ describe("looks", () => {
   });
 });
 
-describe("styles coloured by place", () => {
-  const nodes = Array.from({ length: 320 }, (_, i) => ({ id: `n${i}` }));
-  const placed = VIZ_PROFILES.filter((viz) => viz.colorMode === "place");
+describe("scenes", () => {
+  const scenes = VIZ_PROFILES.filter((viz) => isScene(viz.formation));
+  const at = (viz: (typeof scenes)[number], count: number) => [...formationTargets(viz.formation, Array.from({ length: count }, (_, i) => ({ id: `n${i}` }))).values()];
+  const width = (points: { x: number }[]) => Math.max(...points.map((p) => p.x)) - Math.min(...points.map((p) => p.x));
 
-  it("are Event Horizon, Double Helix and Aurora, each with a shape and a theme of its own", () => {
-    expect(placed.map((viz) => viz.name)).toEqual(["Event Horizon", "Double Helix", "Aurora"]);
-    expect(new Set(placed.map((viz) => viz.formation)).size).toBe(3);
-    expect(new Set(placed.map((viz) => viz.preferredTheme)).size).toBe(3);
+  it("are Event Horizon, Dyson Sphere and Collider, each with a picture and a theme of its own", () => {
+    expect(scenes.map((viz) => viz.name)).toEqual(["Event Horizon", "Dyson Sphere", "Collider"]);
+    expect(new Set(scenes.map((viz) => viz.formation)).size).toBe(3);
+    expect(new Set(scenes.map((viz) => viz.preferredTheme)).size).toBe(3);
   });
 
-  it("give every node a tone and a light to be drawn with, at its formation's target", () => {
-    for (const viz of placed) {
-      const places = formationPlaces(viz.formation, nodes);
-      const targets = formationTargets(viz.formation, nodes);
-      expect(places.size).toBe(nodes.length);
-      for (const [id, place] of places) {
-        expect({ x: place.x, y: place.y }).toEqual(targets.get(id));
-        expect(place.tone).toBeGreaterThanOrEqual(0);
-        expect(place.tone).toBeLessThanOrEqual(1);
-        expect(place.light).toBeGreaterThan(0);
-        expect(place.light).toBeLessThanOrEqual(1);
+  it("give every node a place of its own, however many there are", () => {
+    for (const viz of scenes) {
+      for (const count of [1, 320, 700]) {
+        const points = at(viz, count);
+        expect(new Set(points.map(({ x, y }) => `${x},${y}`)).size, `${viz.name} with ${count}`).toBe(count);
       }
     }
   });
 
-  it("keep the black hole dark: no node sits in its shadow above the disk", () => {
-    const inside = [...formationPlaces("singularity", nodes).values()].filter(({ x, y }) => Math.hypot(x, y) < 150 && y < 0);
-    expect(inside).toEqual([]);
-  });
-});
-
-describe("rampColor", () => {
-  it("blends between the ramp's colours and holds at its ends", () => {
-    const ramp = ["#000000", "#ffffff", "#ff0000"];
-    expect(rampColor(ramp, 0)).toBe("#000000");
-    expect(rampColor(ramp, 0.25)).toBe("#808080");
-    expect(rampColor(ramp, 0.5)).toBe("#ffffff");
-    expect(rampColor(ramp, 2)).toBe("#ff0000");
+  it("spread a few nodes over the whole scene, so a small graph still frames it", () => {
+    for (const viz of scenes) expect(width(at(viz, 12)), viz.name).toBeGreaterThan(width(at(viz, 480)) * 0.8);
   });
 });
 
