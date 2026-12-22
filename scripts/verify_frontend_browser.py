@@ -989,23 +989,33 @@ _THEME = """() => [...document.querySelector('main').classList]
 
 
 def _check_style_round(browser: Any, url: str) -> None:
-    """Left alone, the opening style gives way after seven seconds; a toolbar press ends that."""
+    """Left alone, pink Cortex gives way to the black hole after 8 s, which blends back after 5 s.
+
+    A toolbar press ends the round.
+    """
     context = browser.new_context(viewport={"width": 1440, "height": 900})
     try:
         page = context.new_page()
         _serve_fixture(page)
         page.goto(url, wait_until="domcontentloaded")
         _wait_for_graph(page)
-        _assert(page.evaluate(_THEME) == "event-horizon", "the console opens on another style")
-        page.wait_for_timeout(5_000)
-        _assert(page.evaluate(_THEME) == "event-horizon", "the opening style leaves too early")
-        for theme in ("rose", "stellar-forge"):
-            page.wait_for_function(f"() => ({_THEME})() === '{theme}'", timeout=12_000)
+        _assert(page.evaluate(_THEME) == "rose", "the console does not open on pink Cortex")
+        page.wait_for_timeout(6_000)
+        _assert(page.evaluate(_THEME) == "rose", "pink Cortex leaves too early")
+        page.wait_for_function(f"() => ({_THEME})() === 'event-horizon'", timeout=8_000)
+        arrived = time.monotonic()
+        fading = page.evaluate(
+            "() => Number(getComputedStyle(document.querySelector('canvas.style-fade')).opacity)"
+        )
+        _assert(fading > 0.3, f"the black hole cuts in instead of blending in: {fading}")
+        page.wait_for_function(f"() => ({_THEME})() === 'rose'", timeout=9_000)
+        held = time.monotonic() - arrived
+        _assert(4.5 <= held <= 8.5, f"the black hole stays {held:.1f} s instead of about 5")
         _tool(page, "filters").click()
         _tool(page, "filters").click()
-        page.wait_for_timeout(9_000)
+        page.wait_for_timeout(10_000)
         _assert(
-            page.evaluate(_THEME) == "stellar-forge",
+            page.evaluate(_THEME) == "rose",
             "the style keeps changing after the reader used the toolbar",
         )
     finally:
@@ -1016,9 +1026,9 @@ def _check_style_round(browser: Any, url: str) -> None:
         _serve_fixture(page)
         page.goto(url, wait_until="domcontentloaded")
         _wait_for_graph(page)
-        page.wait_for_timeout(9_000)
+        page.wait_for_timeout(10_000)
         _assert(
-            page.evaluate(_THEME) == "event-horizon",
+            page.evaluate(_THEME) == "rose",
             "with reduced motion asked for, the style changes by itself",
         )
     finally:

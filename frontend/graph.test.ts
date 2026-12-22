@@ -11,9 +11,9 @@ describe("graph views", () => {
 });
 
 describe("looks", () => {
-  it("open on the blue black hole", () => {
-    expect(DEFAULT_VIZ.id).toBe("event-horizon");
-    expect(DEFAULT_VIZ.preferredTheme).toBe("event-horizon");
+  it("open on Cortex in pink", () => {
+    expect(DEFAULT_VIZ.id).toBe("cortex");
+    expect(DEFAULT_VIZ.preferredTheme).toBe("rose");
   });
 
   it("pair every style with a theme that exists", () => {
