@@ -76,12 +76,17 @@ def hairlines(f, width):
 
 
 def render_singularity():
-    """A Schwarzschild black hole, with the light of its disk bent around it."""
-    # Schwarzschild black hole, M=1, camera far away. Each ray's orbit depends only on its impact
-    # parameter, so orbits are integrated once per b and looked up per pixel.
-    HALF = 23.0  # half width in M
-    inc = np.radians(77)
-    roll = np.radians(-38)
+    """A Schwarzschild black hole seen almost edge on, the light of its disk bent around it.
+
+    Composed like a film still: one side of the disk blazes as it turns toward the camera, the
+    other fades away, its far side arches over the shadow and its underside shows below, all
+    around a single razor-thin photon ring in plenty of black.
+    """
+    # M=1, camera far away. Each ray's orbit depends only on its impact parameter, so orbits are
+    # integrated once per b and looked up per pixel.
+    HALF = 16.5  # half width in M
+    inc = np.radians(84.5)
+    roll = np.radians(-4)
     NB, NP = 3000, 1400
     phis = np.linspace(0, 3.6 * np.pi, NP)
     bs = np.linspace(0.02, 40, NB)
@@ -119,7 +124,7 @@ def render_singularity():
     rng0 = np.random.default_rng(5)
     phi0 = np.arctan2(-np.cos(inc), sa * np.sin(inc))
     phi0 = np.where(phi0 < 0, phi0 + np.pi, phi0)
-    RIN, ROUT = 3.6, 24.0
+    RIN, ROUT = 5.2, 18.0
     for k in range(3):
         ph = phi0 + k * np.pi
         U = map_coordinates(
@@ -128,64 +133,55 @@ def render_singularity():
             order=1,
         )
         r = 1 / np.maximum(U, 1e-4)
-        ok = ((k == 0) | (b < 13)) & (U > 0) & (U < 0.45) & (r > RIN * 0.8) & (r < ROUT * 1.2)
+        ok = ((k == 0) | (b < 13)) & (U > 0) & (U < 0.45) & (r > RIN * 0.8) & (r < ROUT * 1.4)
         # position in the disk plane
         x = r * np.sin(ph) * ca
         y = r * (np.sin(ph) * sa * np.cos(inc) - np.cos(ph) * np.sin(inc))
         psi = np.arctan2(y, x)
         t = (psi / (2 * np.pi)) % 1
         lr = np.log(np.maximum(r, 1))
-        sh = t + lr * 0.32  # strands trail gently inward
-        n1 = noise2(lr * 13, sh * 4, 1, 4)
-        n2 = noise2(lr * 46, sh * 7, 2, 7)
-        n3 = noise2(lr * 150, sh * 11, 3, 11)
-        n4 = noise2(lr * 420, sh * 16, 4, 16)
-        strand = (
-            np.clip(n1 * 1.3 - 0.2, 0, 1) ** 1.35
-            * (0.25 + 1.1 * n2**2)
-            * (0.35 + 1.3 * n3**2.2)
-            * (0.6 + 0.8 * n4**2)
-        )
-        thread = (
-            np.clip(n3 * n2 * 2.2 - 0.95, 0, 1) ** 1.6 * 2.2
-            + np.clip(n4 * n1 * 2 - 0.98, 0, 1) ** 1.5 * 1.6
-        )
-        front = np.clip(-y / r * (1 if k == 0 else 0), 0, 1)
-        body = np.clip(n1 * 1.5 - 0.35, 0, 1) * (0.35 + 0.65 * n2) * 0.2 + 0.03
-        # bundles of hairline filaments, each fading in and out along its orbit
-        fa = r * 9 + 1.4 * noise2(lr * 5, sh * 3, 21, 3)
-        ha = hairlines(fa, 0.55) * np.clip(noise2(lr * 22, sh * 6, 22, 6) * 1.8 - 0.5, 0, 1) ** 1.3
-        fb = r * 23 + 2.0 * noise2(lr * 7, sh * 4, 23, 4)
-        hb = hairlines(fb, 0.45) * np.clip(noise2(lr * 40, sh * 8, 24, 8) * 2 - 0.9, 0, 1) ** 1.5
-        fc = r * 55 + 3.0 * noise2(lr * 9, sh * 5, 25, 5)
-        hc = hairlines(fc, 0.4) * np.clip(noise2(lr * 70, sh * 10, 26, 10) * 2.2 - 1.1, 0, 1)
-        hair = (ha + hb * 0.7 + hc * 0.5) * (0.2 + strand)
-        em = (strand * 0.6 + hair * 2.3 + thread * 0.8 + body * 0.8) * (RIN * 1.6 / r) ** 1.2
-        em *= 1 + 1.5 * front**1.5
-        em *= np.clip((r - RIN) / 1.0, 0, 1) ** 1.4 * np.clip(
-            (ROUT * (0.62 + 0.5 * n2) - r) / (ROUT * 0.4), 0, 1
-        )
-        beta = np.sqrt(1 / np.maximum(r - 2, 1))
-        g = np.sqrt(np.clip(1 - 3 / r, 0.02, 1)) / (1 - beta * np.cos(psi) * np.sin(inc) * -0.42)
-        img += np.where(ok, em * g**2.6 * [1, 0.9, 0.5][k], 0)
-    # the photon ring: thin subrings closing in on the critical orbit, b = 3 sqrt(3) M
+        sh = t + lr * 0.1  # gas trails a little behind as it falls
+        # gas drawn out along its orbit: broad bands, then ever finer streaks inside them
+        n1 = noise2(lr * 9, sh * 3, 1, 3)
+        n2 = noise2(lr * 34, sh * 5, 2, 5)
+        n3 = noise2(lr * 110, sh * 8, 3, 8)
+        n4 = noise2(lr * 340, sh * 13, 4, 13)
+        n5 = noise2(lr * 900, sh * 21, 6, 21)
+        bands = np.clip(n1 * 1.35 - 0.1, 0, 1) ** 0.9
+        streak = (0.25 + 1.2 * n2**2) * (0.25 + 1.35 * n3**2) * (0.5 + 0.85 * n4) * (0.8 + 0.3 * n5)
+        fa = r * 14 + 1.6 * noise2(lr * 5, sh * 3, 21, 3)
+        ha = hairlines(fa, 0.5) * np.clip(noise2(lr * 26, sh * 6, 22, 6) * 1.9 - 0.6, 0, 1) ** 1.2
+        fb = r * 37 + 2.4 * noise2(lr * 8, sh * 4, 23, 4)
+        hb = hairlines(fb, 0.42) * np.clip(noise2(lr * 48, sh * 9, 24, 9) * 2.1 - 1.0, 0, 1)
+        gas = bands * streak + (ha * 0.55 + hb * 0.35) * (0.3 + bands)
+        # hottest just outside the inner edge, cooling outward; the rim feathers into wisps
+        edge = ROUT * (0.7 + 0.55 * noise2(lr * 4, sh * 11, 9, 11))
+        prof = (RIN / r) ** 2.1 * np.clip((r - RIN) / 0.5, 0, 1) ** 0.8
+        prof *= np.clip((edge - r) / (ROUT * 0.45), 0, 1) ** 1.6
+        em = prof * (gas * 1.25 + 0.05)
+        # Doppler beaming: the side turning toward the camera is far brighter, the other fades
+        beta = 1 / np.sqrt(np.maximum(r - 2, 1))
+        g = np.sqrt(np.clip(1 - 3 / r, 0.02, 1)) / (1 + beta * np.cos(psi) * np.sin(inc))
+        img += np.where(ok, em * g**4.2 * [1, 0.72, 0.12][k], 0)
+    # the photon ring: a few thin subrings closing in on b = 3 sqrt(3) M, brighter where the disk is
+    lean = 0.35 + 0.65 * np.clip(0.5 - 0.5 * ca, 0, 1) ** 1.2
     ring = sum(
         a * np.exp(-(((b - rk) / wk) ** 2))
         for rk, wk, a in (
-            (5.199, 0.004, 0.9),
-            (5.207, 0.006, 1.0),
-            (5.228, 0.01, 0.8),
-            (5.27, 0.018, 0.45),
-            (5.33, 0.06, 0.16),
+            (5.2, 0.005, 1.5),
+            (5.206, 0.008, 0.9),
+            (5.23, 0.05, 0.07),
         )
     )
-    img += ring * (0.7 + 0.3 * ca)
-    # hot clumps riding the brightest strands
+    # the far side of the frame falls away into the dark
+    img *= 0.42 + 0.58 * np.clip(0.62 - X / 15, 0, 1) ** 0.8
+    img += ring * lean * 0.9
+    # hot clumps riding the brightest gas
     flat = np.clip(img, 0, None).ravel()
-    pick = rng0.choice(flat.size, 4000, p=flat**2 / (flat**2).sum())
+    pick = rng0.choice(flat.size, 2500, p=flat**2 / (flat**2).sum())
     clumps = np.zeros(flat.size, np.float32)
-    clumps[pick] = rng0.random(4000) ** 3 * 2.5 + 0.3
-    img += gaussian_filter(clumps.reshape(img.shape), 1.1) * 1.6
+    clumps[pick] = rng0.random(2500) ** 3 * 2 + 0.2
+    img += gaussian_filter(clumps.reshape(img.shape), 1.0) * 1.2
     # the sky behind, its stars lensed: each pixel sees the sky at b - E^2 / b
     E = 7.4
     beta = np.maximum(b - E * E / b, -60)
@@ -193,25 +189,24 @@ def render_singularity():
     SKY, DPX = 34.0, 0.012
     n_sky = int(2 * SKY / DPX)
     sky = np.zeros((n_sky, n_sky), np.float32)
-    count = 22000
+    count = 16000
     ix, iy = rng0.integers(0, n_sky, count), rng0.integers(0, n_sky, count)
-    sky[iy, ix] = rng0.random(count) ** 7 * 5 + 0.08
+    sky[iy, ix] = rng0.random(count) ** 8 * 5 + 0.06
     sky = gaussian_filter(sky, 0.7)
     lensed = map_coordinates(sky, [(sy_ + SKY) / DPX, (sx_ + SKY) / DPX], order=1, cval=0)
-    sky_img = np.where(b > 5.2, lensed, 0) * 0.7
+    sky_img = np.where(b > 5.2, lensed, 0) * 0.6
     del sky, lensed
     a = down(img, SS)
     bb = down(b, SS)
-    a = bloom(a * 5.2, [(1.5, 0.16), (6, 0.14), (24, 0.13), (90, 0.17)]) * (
-        1 - 0.75 * np.clip((5.1 - bb) / 0.5, 0, 1) * (a * 5.2 < 0.06)
+    a = bloom(a * 4.6, [(1.5, 0.16), (6, 0.16), (26, 0.2), (110, 0.3)]) * (
+        1 - 0.8 * np.clip((5.1 - bb) / 0.5, 0, 1) * np.clip(1 - gaussian_filter(a, 2) * 40, 0, 1)
     )
-    st = down(sky_img, SS)
-    a += bloom(st, [(1.2, 0.6)])
+    a += bloom(down(sky_img, SS), [(1.2, 0.6)])
     X1, Y1 = np.meshgrid(np.linspace(-1, 1, W), np.linspace(-1, 1, H))
     a *= (
         np.clip((1 - np.abs(X1)) / 0.22, 0, 1) ** 1.2 * np.clip((1 - np.abs(Y1)) / 0.2, 0, 1) ** 1.2
     )
-    val = tone(a, 0.62)
+    val = tone(a, 0.95)
     return val.astype(np.float32)
 
 
@@ -663,10 +658,11 @@ def node_places(hole, cells, hits):
     a = hole
     y, x = np.mgrid[0:H, 0:W]
     f = gaussian_filter(a, 1.2)
-    ridge = (f >= maximum_filter(f, 7) * 0.985) & (f > 0.22)
+    # on the strands, but clear of the white-hot gas, where a node would show as a smudge
+    ridge = (f >= maximum_filter(f, 7) * 0.985) & (f > 0.12) & (gaussian_filter(a, 6) < 0.72)
     X = (x[ridge] - W / 2) / (W / 2)
     Y = (y[ridge] - H / 2) / (W / 2)
-    wt = f[ridge] ** 1.1
+    wt = f[ridge] ** 0.7
     keep = (abs(X) < 0.86) & (abs(Y) < 0.70)
     X, Y, wt = X[keep], Y[keep], wt[keep]
     i = rng.choice(len(X), 2600, False, p=wt / wt.sum())
