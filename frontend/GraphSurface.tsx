@@ -100,7 +100,11 @@ function hash(id: string) {
 export function GraphSurface({ nodes, edges, palette, viz: chosen, selectedId, litIds, onSelect, onLinkSelect, onStyleDrawn, clear }: Props) {
   const { ref, size } = useSize();
   const fgRef = useRef<any>(null);
-  const [hovered, setHovered] = useState<string | null>(null);
+  // The graph library keeps the last place it saw the pointer, so a node there would stay lit, and the
+  // rest dimmed, while the pointer is on a menu or a card. Hover counts only over the graph itself.
+  const [under, setHovered] = useState<string | null>(null);
+  const [pointerOver, setPointerOver] = useState(false);
+  const hovered = pointerOver ? under : null;
   const [ready, setReady] = useState(0);
   const introRef = useRef(0); // 0 → 1 reveal envelope
   const labelGridRef = useRef<Set<string>>(new Set());
@@ -1105,7 +1109,12 @@ export function GraphSurface({ nodes, edges, palette, viz: chosen, selectedId, l
   };
 
   return (
-    <div ref={ref} className="absolute inset-0">
+    <div
+      ref={ref}
+      className="absolute inset-0"
+      onPointerMove={() => setPointerOver(true)}
+      onPointerLeave={() => setPointerOver(false)}
+    >
       {size.w > 0 && (
           <ForceGraph2D
             ref={fgRef}
