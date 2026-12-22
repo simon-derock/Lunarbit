@@ -698,24 +698,47 @@ _STRONG = """() => {
 }"""
 
 
+# A machine without a mouse, such as a CI runner, reports a browser that cannot hover.
+_HAS_MOUSE = """(() => {
+  const real = window.matchMedia.bind(window);
+  window.matchMedia = (query) => real(query === '(hover: hover)' ? 'all' : query);
+})()"""
+
+
+def _settle_strong(page: Any, reached: Callable[[int], bool]) -> int:
+    """The strong samples once they are as expected, or after 6 s.
+
+    The graph library reads what lies under the pointer from a map it redraws at most every
+    800 ms, and later still on a slow machine.
+    """
+    count = page.evaluate(_STRONG)
+    for _ in range(30):
+        if reached(count):
+            break
+        page.wait_for_timeout(200)
+        count = page.evaluate(_STRONG)
+    return count
+
+
 def _check_hover_ends(browser: Any, url: str) -> None:
     """A node lights up under the pointer, and lets go once the pointer is on the toolbar."""
     page = browser.new_page(viewport={"width": 1440, "height": 900})
     try:
+        page.add_init_script(_HAS_MOUSE)
         _serve_fixture(page)
         page.goto(url, wait_until="domcontentloaded")
         _wait_for_graph(page)
         _hold_style(page, "Cortex")
         x, y, _ = _find_node(page, lambda px, py: page.mouse.click(px, py), compact=False)
         _clear_selection(page, compact=False)
-        rest = page.evaluate(_STRONG)
-        page.mouse.move(x, y)
-        page.wait_for_timeout(400)
-        lit = page.evaluate(_STRONG)
-        _assert(lit < rest * 0.9, f"a hovered node does not stand out: {rest} to {lit}")
         _tool(page, "style").hover()
         page.wait_for_timeout(400)
-        left = page.evaluate(_STRONG)
+        rest = page.evaluate(_STRONG)
+        page.mouse.move(x, y)
+        lit = _settle_strong(page, lambda count: count < rest * 0.9)
+        _assert(lit < rest * 0.9, f"a hovered node does not stand out: {rest} to {lit}")
+        _tool(page, "style").hover()
+        left = _settle_strong(page, lambda count: count > rest * 0.95)
         _assert(
             left > rest * 0.95,
             f"the graph stays dimmed after the pointer leaves it: {rest} to {left}",
