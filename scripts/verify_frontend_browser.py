@@ -225,6 +225,31 @@ def _check_wordmark(page: Any) -> None:
             box["x"] >= 8 and box["y"] >= 4 and box["x"] + box["width"] <= width / 2,
             f"{width}x{height}: the wordmark sits outside the header's top-left corner: {box}",
         )
+        _assert(
+            page.locator("header a").filter(has=mark).count() == 0,
+            f"{width}x{height}: the wordmark is a link",
+        )
+        # the repository is one small GitHub mark in the top-right corner, and only there
+        repo = page.get_by_role("link", name="Lunarbit on GitHub", exact=True)
+        _assert(repo.count() == 1, f"{width}x{height}: {repo.count()} GitHub links, not one")
+        _assert(
+            page.locator("header").get_by_role("link", name="Lunarbit on GitHub").count() == 1,
+            f"{width}x{height}: the GitHub link is not in the header",
+        )
+        spot = repo.bounding_box()
+        icon = repo.locator("svg").bounding_box()
+        _assert(
+            spot is not None and spot["x"] + spot["width"] >= width - 24 and spot["y"] <= 24,
+            f"{width}x{height}: the GitHub link is not in the top-right corner: {spot}",
+        )
+        _assert(
+            icon is not None and icon["height"] <= 16,
+            f"{width}x{height}: the GitHub mark is not small: {icon}",
+        )
+        _assert(
+            spot["height"] >= (44 if width < 1024 else 32),
+            f"{width}x{height}: the GitHub link is too small to hit: {spot}",
+        )
 
 
 def _check_desktop_bar(page: Any) -> None:
