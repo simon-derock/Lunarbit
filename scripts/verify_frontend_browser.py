@@ -688,6 +688,42 @@ def _check_click_after_pan(page: Any) -> None:
             page.unroute(pattern)
 
 
+# Samples of the graph drawn at more than a faint strength.
+_STRONG = """() => {
+  const canvas = document.querySelector('canvas');
+  const data = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+  let count = 0;
+  for (let i = 3; i < data.length; i += 4 * 7) if (data[i] > 60) count += 1;
+  return count;
+}"""
+
+
+def _check_hover_ends(browser: Any, url: str) -> None:
+    """A node lights up under the pointer, and lets go once the pointer is on the toolbar."""
+    page = browser.new_page(viewport={"width": 1440, "height": 900})
+    try:
+        _serve_fixture(page)
+        page.goto(url, wait_until="domcontentloaded")
+        _wait_for_graph(page)
+        _hold_style(page, "Cortex")
+        x, y, _ = _find_node(page, lambda px, py: page.mouse.click(px, py), compact=False)
+        _clear_selection(page, compact=False)
+        rest = page.evaluate(_STRONG)
+        page.mouse.move(x, y)
+        page.wait_for_timeout(400)
+        lit = page.evaluate(_STRONG)
+        _assert(lit < rest * 0.9, f"a hovered node does not stand out: {rest} to {lit}")
+        _tool(page, "style").hover()
+        page.wait_for_timeout(400)
+        left = page.evaluate(_STRONG)
+        _assert(
+            left > rest * 0.95,
+            f"the graph stays dimmed after the pointer leaves it: {rest} to {left}",
+        )
+    finally:
+        page.close()
+
+
 def _check_shaky_tap(browser: Any, url: str) -> None:
     """A finger that drifts a few pixels while it taps still selects the node."""
     context = browser.new_context(
@@ -1132,6 +1168,7 @@ def run(config: BrowserConfig) -> int:
                 _check_still_document(page)
                 _check_ambient_motion(page)
                 _check_click_after_pan(page)
+                _check_hover_ends(browser, config.url)
                 _check_shaky_tap(browser, config.url)
                 _check_reduced_motion(browser, config.url)
                 _check_touch_chrome(browser, config.url)
@@ -1157,7 +1194,8 @@ def run(config: BrowserConfig) -> int:
     print(
         "PASS: graph shell, wordmark, floating toolbar, menu containment, compact chrome, "
         "sheets, still document, touch-safe chrome, composited motion, reduced motion, "
-        "taps after pans and shaky taps, retry after a failed load, merchant errors, public Ask, "
+        "hover that ends, taps after pans and shaky taps, retry after a failed load, "
+        "merchant errors, public Ask, "
         "inert graph "
         "text, canvas resolution, styles changing by themselves"
     )
