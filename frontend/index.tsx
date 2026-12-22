@@ -914,10 +914,6 @@ export function Console() {
       {LOOK_TOOLS.map(toolSlot)}
       <span className="toolbar-rule" aria-hidden="true" />
       {READ_TOOLS.map(toolSlot)}
-      <span className="toolbar-rule toolbar-rule-repo" aria-hidden="true" />
-      <a className="toolbar-item toolbar-repo" href={LUNARBIT_PRODUCT_URL} target="_blank" rel="noreferrer" aria-label="Open Lunarbit on GitHub" title="Lunarbit on GitHub">
-        {githubMark}
-      </a>
     </nav>
   );
 
@@ -1010,15 +1006,18 @@ export function Console() {
       <div className="hdr pointer-events-none absolute inset-0" />
       <div className="grain pointer-events-none absolute inset-0" />
 
-      {/* top bar: the wordmark; every control rides in the floating toolbar */}
+      {/* top bar: the wordmark and the repository; every control rides in the floating toolbar */}
       <header ref={headerRef} className="pointer-events-none absolute inset-x-0 top-0 flex flex-wrap items-start justify-between gap-2 p-4">
         <div className="brand-row pointer-events-auto flex items-baseline gap-2.5 px-1 pt-1">
           <h1 className="text-foreground">
-            <a href={LUNARBIT_PRODUCT_URL} aria-label="Open Lunarbit project" className="lunarbit-mark-link">
-              <Wordmark className="lunarbit-mark" />
-            </a>
+            <Wordmark className="lunarbit-mark" />
           </h1>
         </div>
+
+        {/* the repository: one small mark in the top-right corner */}
+        <a className="repo-link pointer-events-auto" href={LUNARBIT_PRODUCT_URL} target="_blank" rel="noreferrer" aria-label="Lunarbit on GitHub" title="Lunarbit on GitHub">
+          {githubMark}
+        </a>
 
         {compact && shownInsights && deckHidden && !(merchantSnapshot || merchantLoading || merchantError) && (
           <InsightStrip insights={shownInsights} onOpen={() => hideDeck(false)} />

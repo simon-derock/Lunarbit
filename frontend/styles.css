@@ -173,8 +173,21 @@ body {
 }
 
 /* The wordmark: drawn artwork in the theme's ink (frontend/Wordmark.tsx), read aloud as "Lunarbit". */
-.lunarbit-mark-link { display: inline-flex; color: inherit; text-decoration: none; transition: opacity 140ms ease; }
 .lunarbit-mark { display: block; height: 40px; width: auto; }
+/* The repository's mark, small and quiet in the top-right corner. */
+.repo-link {
+  position: absolute;
+  top: max(4px, var(--safe-top, 0px));
+  right: max(4px, var(--safe-right, 0px));
+  display: inline-flex;
+  width: 32px;
+  height: 32px;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted-foreground);
+  transition: color 140ms ease;
+}
+.repo-link svg { width: 14px; height: 14px; fill: currentColor; }
 
 /* HDR pass — soft luminance lift, vignette and a fine grain over the canvas */
 @utility hdr {
@@ -403,7 +416,6 @@ body {
 .toolbar-item svg { width: 17px; height: 17px; }
 .toolbar-item[aria-pressed="true"] { color: var(--foreground); }
 .toolbar-item[aria-expanded="true"] { background: var(--bar-hot); color: var(--foreground); }
-.toolbar-repo svg { width: 16px; height: 16px; fill: currentColor; }
 .toolbar-rule { width: 1px; height: 14px; flex: 0 0 auto; margin: 0 4px; background: var(--bar-rim); }
 
 /* desktop: a look menu or the filters hang above their tool */
@@ -521,7 +533,8 @@ body {
   }
   .brand-row { flex: 0 0 auto; align-items: center; min-height: 44px; padding: 0; }
   /* a 44 px target around the wordmark */
-  .brand-row h1 a { padding-block: 12px; }
+  /* a 44 px target around the small mark */
+  .repo-link { width: 44px; height: 44px; }
   .lunarbit-mark { height: 34px; }
 
   /* merchant neighbourhood: a status strip under the wordmark */
@@ -552,7 +565,6 @@ body {
   .toolbar { width: 22rem; flex: 0 0 auto; justify-content: space-between; }
   .toolbar-item { width: auto; min-width: var(--tool-w); flex: 1 1 0; }
   .toolbar-item svg { width: 19px; height: 19px; }
-  .toolbar-repo svg { width: 18px; height: 18px; }
   .ask-pill { width: auto; min-width: 0; flex: 1 1 auto; }
   /* 16 px keeps iOS from zooming the page when the field takes focus */
   .ask-pill input { font-size: 16px; }
@@ -647,11 +659,9 @@ body {
   .sheet { max-height: none; }
 }
 
-/* The narrowest phones keep six thumb-sized tools; the wordmark still links the repository. */
+/* The narrowest phones keep six thumb-sized tools. */
 @media (max-width: 359.98px) {
   .app-shell { --gutter: 12px; }
-  .toolbar-repo,
-  .toolbar-rule-repo { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -664,7 +674,7 @@ body {
 /* Hover answers a pointer that can hover. A tap leaves :hover on the last control a finger
    touched, which would keep a closed tool looking lit. */
 @media (hover: hover) {
-  .lunarbit-mark-link:hover { opacity: 0.82; }
+  .repo-link:hover { color: var(--foreground); }
   .toolbar-item:hover,
   .merchant-strip-action:hover,
   .sheet-close:hover { color: var(--foreground); }
