@@ -60,6 +60,21 @@ def tone(a, k):
     return 1 - np.exp(-a * k)
 
 
+def hairlines(f, width):
+    """Crisp lines where f crosses a whole number, `width` pixels wide, smoothed where they crowd.
+
+    Where neighbouring lines come closer than about three pixels the pattern fades to its average
+    brightness, so the picture never shimmers into moire.
+    """
+    gy, gx = np.gradient(f)
+    step = np.hypot(gx, gy) + 1e-6  # lines per pixel
+    d = np.abs((f % 1) - 0.5)
+    d = 0.5 - d  # distance to the nearest line, in line spacings
+    line = np.exp(-((d / step / width) ** 2))
+    clear = np.clip((1 / step - 2.2) / 3, 0, 1)
+    return clear * line + (1 - clear) * np.minimum(width * 1.77 * step, 1)
+
+
 def render_singularity():
     """A Schwarzschild black hole, with the light of its disk bent around it."""
     # Schwarzschild black hole, M=1, camera far away. Each ray's orbit depends only on its impact
@@ -101,6 +116,7 @@ def render_singularity():
     sa = Y / b
     ca = X / b
     img = np.zeros_like(b)
+    rng0 = np.random.default_rng(5)
     phi0 = np.arctan2(-np.cos(inc), sa * np.sin(inc))
     phi0 = np.where(phi0 < 0, phi0 + np.pi, phi0)
     RIN, ROUT = 3.6, 24.0
@@ -136,27 +152,61 @@ def render_singularity():
         )
         front = np.clip(-y / r * (1 if k == 0 else 0), 0, 1)
         body = np.clip(n1 * 1.5 - 0.35, 0, 1) * (0.35 + 0.65 * n2) * 0.2 + 0.03
-        em = (strand * 1.5 + thread * 1.1 + body) * (RIN * 1.6 / r) ** 1.2 * (1 + 1.5 * front**1.5)
+        # bundles of hairline filaments, each fading in and out along its orbit
+        fa = r * 9 + 1.4 * noise2(lr * 5, sh * 3, 21, 3)
+        ha = hairlines(fa, 0.55) * np.clip(noise2(lr * 22, sh * 6, 22, 6) * 1.8 - 0.5, 0, 1) ** 1.3
+        fb = r * 23 + 2.0 * noise2(lr * 7, sh * 4, 23, 4)
+        hb = hairlines(fb, 0.45) * np.clip(noise2(lr * 40, sh * 8, 24, 8) * 2 - 0.9, 0, 1) ** 1.5
+        fc = r * 55 + 3.0 * noise2(lr * 9, sh * 5, 25, 5)
+        hc = hairlines(fc, 0.4) * np.clip(noise2(lr * 70, sh * 10, 26, 10) * 2.2 - 1.1, 0, 1)
+        hair = (ha + hb * 0.7 + hc * 0.5) * (0.2 + strand)
+        em = (strand * 0.6 + hair * 2.3 + thread * 0.8 + body * 0.8) * (RIN * 1.6 / r) ** 1.2
+        em *= 1 + 1.5 * front**1.5
         em *= np.clip((r - RIN) / 1.0, 0, 1) ** 1.4 * np.clip(
             (ROUT * (0.62 + 0.5 * n2) - r) / (ROUT * 0.4), 0, 1
         )
         beta = np.sqrt(1 / np.maximum(r - 2, 1))
         g = np.sqrt(np.clip(1 - 3 / r, 0.02, 1)) / (1 - beta * np.cos(psi) * np.sin(inc) * -0.42)
         img += np.where(ok, em * g**2.6 * [1, 0.9, 0.5][k], 0)
-    # photon ring
-    ring = np.exp(-(((b - 5.22) / 0.035) ** 2)) * 1.1 + np.exp(-(((b - 5.28) / 0.13) ** 2)) * 0.22
-    img += ring * (0.75 + 0.25 * ca)
-    rng = np.random.default_rng(5)
+    # the photon ring: thin subrings closing in on the critical orbit, b = 3 sqrt(3) M
+    ring = sum(
+        a * np.exp(-(((b - rk) / wk) ** 2))
+        for rk, wk, a in (
+            (5.199, 0.004, 0.9),
+            (5.207, 0.006, 1.0),
+            (5.228, 0.01, 0.8),
+            (5.27, 0.018, 0.45),
+            (5.33, 0.06, 0.16),
+        )
+    )
+    img += ring * (0.7 + 0.3 * ca)
+    # hot clumps riding the brightest strands
+    flat = np.clip(img, 0, None).ravel()
+    pick = rng0.choice(flat.size, 4000, p=flat**2 / (flat**2).sum())
+    clumps = np.zeros(flat.size, np.float32)
+    clumps[pick] = rng0.random(4000) ** 3 * 2.5 + 0.3
+    img += gaussian_filter(clumps.reshape(img.shape), 1.1) * 1.6
+    # the sky behind, its stars lensed: each pixel sees the sky at b - E^2 / b
+    E = 7.4
+    beta = np.maximum(b - E * E / b, -60)
+    sx_, sy_ = beta * ca, beta * sa
+    SKY, DPX = 34.0, 0.012
+    n_sky = int(2 * SKY / DPX)
+    sky = np.zeros((n_sky, n_sky), np.float32)
+    count = 22000
+    ix, iy = rng0.integers(0, n_sky, count), rng0.integers(0, n_sky, count)
+    sky[iy, ix] = rng0.random(count) ** 7 * 5 + 0.08
+    sky = gaussian_filter(sky, 0.7)
+    lensed = map_coordinates(sky, [(sy_ + SKY) / DPX, (sx_ + SKY) / DPX], order=1, cval=0)
+    sky_img = np.where(b > 5.2, lensed, 0) * 0.7
+    del sky, lensed
     a = down(img, SS)
-    st = np.zeros_like(a)
-    n = 2600
-    sx, sy = rng.integers(0, W, n), rng.integers(0, H, n)
-    st[sy, sx] = rng.random(n) ** 7 * 1.1 + 0.04
     bb = down(b, SS)
-    a = bloom(a * 5.2, [(2, 0.22), (9, 0.2), (34, 0.22), (110, 0.26)]) * (
+    a = bloom(a * 5.2, [(1.5, 0.16), (6, 0.14), (24, 0.13), (90, 0.17)]) * (
         1 - 0.75 * np.clip((5.1 - bb) / 0.5, 0, 1) * (a * 5.2 < 0.06)
     )
-    a += bloom(st, [(0.8, 2.0)]) * np.clip((bb - 5.6) / 2, 0, 1)
+    st = down(sky_img, SS)
+    a += bloom(st, [(1.2, 0.6)])
     X1, Y1 = np.meshgrid(np.linspace(-1, 1, W), np.linspace(-1, 1, H))
     a *= (
         np.clip((1 - np.abs(X1)) / 0.22, 0, 1) ** 1.2 * np.clip((1 - np.abs(Y1)) / 0.2, 0, 1) ** 1.2
@@ -688,7 +738,9 @@ def main(out: Path = FRONTEND) -> int:
     for name, picture in (("singularity", hole), ("dyson", dyson), ("collider", collider)):
         # a little noise before rounding keeps the dark gradients from banding
         levels = (picture * 255 + rng.random((H, W)) * 0.9).clip(0, 255).astype(np.uint8)
-        Image.fromarray(levels).save(out / "scenes" / f"{name}.webp", quality=74, method=6)
+        # the black hole's hairlines need a finer encoding than the other scenes
+        quality = 84 if name == "singularity" else 74
+        Image.fromarray(levels).save(out / "scenes" / f"{name}.webp", quality=quality, method=6)
     rows = [
         f'  {name}: "{" ".join(map(str, np.rint(points).astype(int).ravel()))}",'
         for name, points in places.items()
