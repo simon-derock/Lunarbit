@@ -61,6 +61,8 @@ interface Props {
   onLinkSelect: (edge: GraphEdge | null) => void;
   // The style now on the canvas, told before the frame that first shows it is painted.
   onStyleDrawn?: (id: string) => void;
+  /** Over how long a new layout blends in over the last frame of the old one; 0 swaps at once. */
+  blendMs?: number;
   // Screen pixels the console chrome covers on each side; the graph frames itself in the space left.
   clear?: Clearance;
 }
@@ -97,7 +99,26 @@ function hash(id: string) {
   return (h >>> 0) / 4294967296;
 }
 
-export function GraphSurface({ nodes, edges, palette, viz: chosen, selectedId, litIds, onSelect, onLinkSelect, onStyleDrawn, clear }: Props) {
+/** A soft round glow in one colour, drawn once and stamped: a gradient per node per frame is slow. */
+const halos = new Map<string, HTMLCanvasElement>();
+function haloStamp(color: string): HTMLCanvasElement {
+  let stamp = halos.get(color);
+  if (stamp) return stamp;
+  const half = 32;
+  stamp = document.createElement("canvas");
+  stamp.width = stamp.height = half * 2;
+  const pen = stamp.getContext("2d")!;
+  const glow = pen.createRadialGradient(half, half, 0, half, half, half);
+  glow.addColorStop(0, fade(color, 0.8));
+  glow.addColorStop(0.4, fade(color, 0.2));
+  glow.addColorStop(1, fade(color, 0));
+  pen.fillStyle = glow;
+  pen.fillRect(0, 0, half * 2, half * 2);
+  halos.set(color, stamp);
+  return stamp;
+}
+
+export function GraphSurface({ nodes, edges, palette, viz: chosen, selectedId, litIds, onSelect, onLinkSelect, onStyleDrawn, blendMs = 0, clear }: Props) {
   const { ref, size } = useSize();
   const fgRef = useRef<any>(null);
   // The graph library keeps the last place it saw the pointer, so a node there would stay lit, and the
@@ -123,6 +144,33 @@ export function GraphSurface({ nodes, edges, palette, viz: chosen, selectedId, l
     [settings, chosen.formation, nodes, edges],
   );
   const [layout, setLayout] = useState<Layout | null>(null);
+  // The last frame of the old layout, laid over the new one while it fades away.
+  const fadeRef = useRef<HTMLCanvasElement>(null);
+  const blendRef = useRef(blendMs);
+  blendRef.current = blendMs;
+  const holdLastFrame = () => {
+    const shown = ref.current?.querySelector("canvas");
+    const fade = fadeRef.current;
+    if (!layoutRef.current || !blendRef.current || !shown?.width || !fade) return;
+    fade.width = shown.width;
+    fade.height = shown.height;
+    const pen = fade.getContext("2d");
+    if (!pen) return;
+    pen.clearRect(0, 0, fade.width, fade.height);
+    pen.drawImage(shown, 0, 0);
+    fade.style.transition = "none";
+    fade.style.opacity = "1";
+    const ms = blendRef.current;
+    // two frames on, once the new layout has painted under it
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        fade.style.transition = `opacity ${ms}ms cubic-bezier(0.45, 0, 0.25, 1)`;
+        fade.style.opacity = "0";
+      }),
+    );
+  };
+  const layoutRef = useRef<Layout | null>(null);
+  layoutRef.current = layout;
   useEffect(() => {
     const ids = new Set(nodes.map((n) => n.id));
     const links = edges.filter((e) => ids.has(e.source) && ids.has(e.target));
@@ -134,6 +182,7 @@ export function GraphSurface({ nodes, edges, palette, viz: chosen, selectedId, l
     const accept = async (result: LayoutResult) => {
       if (picture) await picture;
       if (live) {
+        holdLastFrame();
         setLayout({ key: layoutKey, nodes, links, settings, targets: new Map(request.targets), positions: new Map(result.positions) });
       }
     };
@@ -786,14 +835,8 @@ export function GraphSurface({ nodes, edges, palette, viz: chosen, selectedId, l
       /* a point of light set into the scene: a white core in its layer's colour, larger where it
          has relationships, with a fine glint on the hubs */
       const links = labelNeighborsRef.current.get(n.id)?.length ?? 0;
-      const halo = ctx.createRadialGradient(n.x, n.y, 0, n.x, n.y, r * 2.6);
-      halo.addColorStop(0, fade(color, 0.8));
-      halo.addColorStop(0.4, fade(color, 0.2));
-      halo.addColorStop(1, fade(color, 0));
-      ctx.fillStyle = halo;
-      ctx.beginPath();
-      ctx.arc(n.x, n.y, r * 2.6, 0, Math.PI * 2);
-      ctx.fill();
+      const reach = r * 2.6;
+      ctx.drawImage(haloStamp(color), n.x - reach, n.y - reach, reach * 2, reach * 2);
       if (links > 2) {
         const ray = r * 4;
         ctx.strokeStyle = fade(palette.ink, 0.5);
@@ -978,7 +1021,8 @@ export function GraphSurface({ nodes, edges, palette, viz: chosen, selectedId, l
     }
 
     if (viz.edgeMark === "spectral") {
-      const rest = viz.nodeMark === "spark" ? 0.4 : 1; // over a scene, only strands in hand speak up
+      // over a scene, only strands in hand speak up; the black hole's centre stays black
+      const rest = viz.formation === "singularity" ? 0.1 : viz.nodeMark === "spark" ? 0.4 : 1;
       const g = ctx.createLinearGradient(s.x, s.y, t.x, t.y);
       g.addColorStop(0, fade(hueOf(s), hot ? 0.95 : 0.42 * rest));
       g.addColorStop(0.5, fade(hueOf(t), hot ? 0.8 : 0.3 * rest));
@@ -1211,13 +1255,15 @@ export function GraphSurface({ nodes, edges, palette, viz: chosen, selectedId, l
               const tall = (half * scene.height) / scene.width;
               ctx.save();
               ctx.globalAlpha = intro * (near ? 0.5 : 1);
-              ctx.imageSmoothingQuality = "high";
+              // full quality once it holds still; in motion the eye cannot tell, and it is far cheaper
+              ctx.imageSmoothingQuality = intro < 1 ? "low" : "high";
               ctx.drawImage(scene, -half, -tall, half * 2, tall * 2);
               ctx.restore();
             }}
 
           />
       )}
+      <canvas ref={fadeRef} className="style-fade" aria-hidden="true" />
     </div>
   );
 }

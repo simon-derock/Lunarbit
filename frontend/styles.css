@@ -174,6 +174,23 @@ body {
 
 /* The wordmark: drawn artwork in the theme's ink (frontend/Wordmark.tsx), read aloud as "Lunarbit". */
 .lunarbit-mark { display: block; height: 40px; width: auto; }
+/* While the styles turn by themselves, one style's last frame fades over the next, and the page's
+   colours blend with it: registered, the theme's colours can be interpolated. */
+.style-fade { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; pointer-events: none; }
+@property --background { syntax: "<color>"; inherits: true; initial-value: #000; }
+@property --surface { syntax: "<color>"; inherits: true; initial-value: #000; }
+@property --foreground { syntax: "<color>"; inherits: true; initial-value: #fff; }
+@property --muted-foreground { syntax: "<color>"; inherits: true; initial-value: #888; }
+@property --border { syntax: "<color>"; inherits: true; initial-value: #222; }
+@property --primary { syntax: "<color>"; inherits: true; initial-value: #fff; }
+@property --primary-foreground { syntax: "<color>"; inherits: true; initial-value: #000; }
+@property --accent { syntax: "<color>"; inherits: true; initial-value: #888; }
+.app-shell.style-blend {
+  transition-property: --background, --surface, --foreground, --muted-foreground, --border, --primary, --primary-foreground, --accent;
+  transition-duration: 1800ms;
+  transition-timing-function: cubic-bezier(0.45, 0, 0.25, 1);
+}
+
 /* The repository's mark, small and quiet in the top-right corner. */
 .repo-link {
   position: absolute;

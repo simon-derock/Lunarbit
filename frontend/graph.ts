@@ -1148,7 +1148,7 @@ export const THEMES: ThemePreset[] = [
         financial: "#c3e0ff",
         intelligence: "#2f6ef0",
       },
-      chroma: ["#f4f9ff", "#8cc3ff", "#2f7fee", "#0b3c9c", "#04143d", "#000207"],
+      chroma: ["#f6faff", "#b9d6fb", "#6f9fe2", "#2b5aa6", "#0a1d42", "#000207"],
     },
   },
   {
@@ -1780,7 +1780,7 @@ export const VIZ_PROFILES: VizProfile[] = [
 
 
 /** The style the console opens on; its preferred theme is the first theme. */
-export const DEFAULT_VIZ = VIZ_PROFILES.find((viz) => viz.id === "event-horizon") ?? VIZ_PROFILES[0]!;
+export const DEFAULT_VIZ = VIZ_PROFILES.find((viz) => viz.id === "cortex") ?? VIZ_PROFILES[0]!;
 
 /* ------------------------------------------------------------------ *
  * Formations — deterministic target points sampled from a silhouette

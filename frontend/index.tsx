@@ -17,7 +17,7 @@ import { Icon } from "./icons";
 import { AnswerPanel, answerPages, deckPages, InsightMenu, InsightStrip, LedgerPanel, ledgerPages, type DeckTab, type LedgerPage } from "./Insights";
 import { litNodeIds, type InsightFocus } from "./insights";
 import { sceneReady } from "./scene";
-import { nextStyle, STYLE_TURN_MS, tourSteps, TOUR_STEP_MS } from "./tour";
+import { nextStyle, STYLE_BLEND_MS, styleTime, tourSteps, TOUR_STEP_MS } from "./tour";
 import { Wordmark } from "./Wordmark";
 import { useMediaQuery, useViewportState } from "./viewport";
 
@@ -49,9 +49,6 @@ type SheetId = ToolId | "node" | "edge";
 const LOOK_TOOLS: LookTool[] = ["view", "style", "theme"];
 const READ_TOOLS: ToolId[] = ["filters", "findings", "metrics"];
 const isLook = (id: ToolId): id is LookTool => (LOOK_TOOLS as ToolId[]).includes(id);
-
-// the opening style's picture loads beside the graph data instead of after it
-void sceneReady(DEFAULT_VIZ.formation);
 
 type Option = { id: string; name: string; hint?: string; swatches?: string[] };
 
@@ -490,7 +487,7 @@ export function Console() {
     let timer = 0;
     const wait = () => {
       window.clearTimeout(timer);
-      timer = window.setTimeout(() => (document.hidden ? wait() : showStyle(next)), STYLE_TURN_MS);
+      timer = window.setTimeout(() => (document.hidden ? wait() : showStyle(next)), styleTime(vizId));
     };
     const hold = (event: Event) => {
       // a pointer passing over holds nothing; one that presses or drags does
@@ -954,7 +951,8 @@ export function Console() {
       data-pointer={viewport.coarsePointer ? "coarse" : "fine"}
       data-reduced-motion={viewport.reducedMotion ? "true" : "false"}
       data-segmented={viewport.segmented ? "true" : "false"}
-      className={`app-shell theme-${themeId} relative h-screen w-full overflow-hidden bg-background text-foreground`}
+      // while the styles turn by themselves, the page's colours blend from one theme to the next
+      className={`app-shell theme-${themeId}${rotating ? " style-blend" : ""} relative h-screen w-full overflow-hidden bg-background text-foreground`}
     >
       <GraphSurface
         nodes={nodes}
@@ -966,6 +964,7 @@ export function Console() {
         onSelect={handleNodeSelect}
         onLinkSelect={handleEdgeSelect}
         onStyleDrawn={handleStyleDrawn}
+        blendMs={rotating ? STYLE_BLEND_MS : 0}
         clear={chrome}
       />
 
